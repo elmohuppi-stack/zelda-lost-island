@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
-  blendPose,
-  REST_POSE,
+  ANIM_STATES,
+  CLIP_FOR_STATE,
   selectAnimState,
-  targetPose,
 } from '../src/player/PlayerAnimation';
 import { createBody, type BodyState } from '../src/player/PlayerMovement';
 import type { Ground } from '../src/world/HeightField';
@@ -37,30 +36,19 @@ describe('selectAnimState', () => {
   });
 });
 
-describe('targetPose', () => {
-  it('bewegt die Beine beim Gehen gegenphasig', () => {
-    const pose = targetPose('walk', Math.PI / 2, 0);
-    expect(pose.legL).toBeGreaterThan(0);
-    expect(pose.legR).toBeLessThan(0);
+describe('CLIP_FOR_STATE', () => {
+  it('ordnet jedem Zustand einen Clip mit positivem Tempo zu', () => {
+    for (const state of ANIM_STATES) {
+      const choice = CLIP_FOR_STATE[state];
+      expect(choice.clip.length).toBeGreaterThan(0);
+      expect(choice.timeScale).toBeGreaterThan(0);
+    }
   });
 
-  it('beugt sich beim Rennen vor', () => {
-    expect(targetPose('run', 0, 0).lean).toBeGreaterThan(0);
-  });
-
-  it('hebt beim Sprung die Arme', () => {
-    expect(targetPose('jump', 0, 0).armL).toBeLessThan(-1);
-  });
-});
-
-describe('blendPose', () => {
-  it('nähert die Pose über die Zeit der Zielpose an, ohne sie sofort zu erreichen', () => {
-    const target = targetPose('jump', 0, 0);
-    const once = blendPose(REST_POSE, target, 0.05);
-    expect(once.armL).toBeLessThan(0);
-    expect(once.armL).toBeGreaterThan(target.armL);
-    let pose = REST_POSE;
-    for (let i = 0; i < 600; i++) pose = blendPose(pose, target, 1 / 60);
-    expect(pose.armL).toBeCloseTo(target.armL, 2);
+  it('spielt Sprung und Landung nur einmal ab, Laufen und Stehen in Schleife', () => {
+    expect(CLIP_FOR_STATE.jump.once).toBe(true);
+    expect(CLIP_FOR_STATE.land.once).toBe(true);
+    expect(CLIP_FOR_STATE.idle.once).toBe(false);
+    expect(CLIP_FOR_STATE.walk.once).toBe(false);
   });
 });

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { InputManager } from '../input/InputManager';
 import { InteractionSystem, type Interactable } from '../interaction/InteractionSystem';
+import type { CharacterAssets } from '../player/characterAssets';
 import { Player } from '../player/Player';
 import { World } from '../world/World';
 import { FixedStepLoop } from './GameLoop';
@@ -74,6 +75,7 @@ export class Game {
       prompt: HTMLElement | null;
       message: HTMLElement | null;
     },
+    character: CharacterAssets,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
@@ -101,7 +103,7 @@ export class Game {
     this.scene.add(this.world.group);
     this.placeTestBlocks();
 
-    this.player = new Player(this.world.surface, 0, 40);
+    this.player = new Player(this.world.surface, 0, 40, character);
     this.scene.add(this.player.object);
 
     this.thirdPerson = new ThirdPersonCamera(this.camera);
