@@ -6,6 +6,7 @@ export interface MoveSnapshot {
   moveZ: number;
   run: boolean;
   jump: boolean;
+  jumpHeld: boolean;
 }
 
 export interface InputHandlers {
@@ -29,6 +30,7 @@ const PREVENT_DEFAULT_CODES = new Set([
 export class InputManager {
   private readonly keys = new Set<string>();
   private jumpQueued = false;
+  private interactQueued = false;
   private lookX = 0;
   private lookY = 0;
   locked = false;
@@ -58,7 +60,20 @@ export class InputManager {
       (down('KeyA') || down('ArrowLeft') ? 1 : 0);
     const jump = this.jumpQueued;
     this.jumpQueued = false;
-    return { moveX, moveZ, run: down('ShiftLeft') || down('ShiftRight'), jump };
+    return {
+      moveX,
+      moveZ,
+      run: down('ShiftLeft') || down('ShiftRight'),
+      jump,
+      jumpHeld: down('Space'),
+    };
+  }
+
+  /** Ob E seit dem letzten Aufruf gedrückt wurde. Verbraucht die Eingabe. */
+  consumeInteract(): boolean {
+    const pressed = this.interactQueued;
+    this.interactQueued = false;
+    return pressed;
   }
 
   /** Blickbewegung seit dem letzten Aufruf (in Pixeln). */
@@ -73,6 +88,7 @@ export class InputManager {
   readonly reset = (): void => {
     this.keys.clear();
     this.jumpQueued = false;
+    this.interactQueued = false;
     this.lookX = 0;
     this.lookY = 0;
   };
@@ -88,6 +104,7 @@ export class InputManager {
   private readonly onKeyDown = (event: KeyboardEvent): void => {
     if (PREVENT_DEFAULT_CODES.has(event.code)) event.preventDefault();
     if (event.code === 'Space' && !event.repeat) this.jumpQueued = true;
+    if (event.code === 'KeyE' && !event.repeat) this.interactQueued = true;
     this.keys.add(event.code);
   };
 

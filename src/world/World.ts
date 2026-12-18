@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { HeightField } from './HeightField';
+import { ColliderSet } from '../collision/ColliderSet';
+import { HeightField, type Ground, type Vec3 } from './HeightField';
 import { generateIsland } from './generateIsland';
 import { buildTerrainGeometry } from './Terrain';
 
@@ -10,10 +11,17 @@ export const WORLD_RES = 401;
 export const WORLD_SEED = 1337;
 export const WATER_LEVEL = 0;
 
-/** Gelände und Wasser. Die Spielerbewegung fragt die Höhe über `field` ab. */
+const COLOR_STONE = 0x9a9488;
+
+/**
+ * Gelände, Wasser und statische Hindernisse.
+ * `surface` ist die begehbare Oberfläche: Gelände oder die Oberkante eines Blocks, je nachdem, was höher ist.
+ */
 export class World {
   readonly field: HeightField;
+  readonly colliders = new ColliderSet();
   readonly group = new THREE.Group();
+  readonly surface: Ground;
 
   constructor() {
     this.field = new HeightField(
@@ -36,5 +44,49 @@ export class World {
     );
     water.position.y = WATER_LEVEL;
     this.group.add(water);
+
+    const field = this.field;
+    const colliders = this.colliders;
+    this.surface = {
+      height: (x, z) => Math.max(field.height(x, z), colliders.surfaceAt(x, z)),
+      normal: (x, z): Vec3 => {
+        if (colliders.surfaceAt(x, z) > field.height(x, z)) return { x: 0, y: 1, z: 0 };
+        return field.normal(x, z);
+      },
+    };
+  }
+
+  /**
+   * Fügt einen Steinblock hinzu. `heightAbove` ist die Höhe über dem Gelände in der Mitte.
+   * Der Block reicht unter die Oberfläche, damit keine Lücke entsteht.
+   */
+  addBlock(
+    x: number,
+    z: number,
+    sizeX: number,
+    sizeZ: number,
+    heightAbove: number,
+  ): void {
+    const minX = x - sizeX / 2;
+    const maxX = x + sizeX / 2;
+    const minZ = z - sizeZ / 2;
+    const maxZ = z + sizeZ / 2;
+    const corners = [
+      this.field.height(minX, minZ),
+      this.field.height(maxX, minZ),
+      this.field.height(minX, maxZ),
+      this.field.height(maxX, maxZ),
+    ];
+    const bottom = Math.min(...corners) - 1;
+    const top = this.field.height(x, z) + heightAbove;
+    this.colliders.add({ minX, maxX, minZ, maxZ, top });
+
+    const geometry = new THREE.BoxGeometry(sizeX, top - bottom, sizeZ);
+    const mesh = new THREE.Mesh(
+      geometry,
+      new THREE.MeshLambertMaterial({ color: COLOR_STONE, flatShading: true }),
+    );
+    mesh.position.set(x, (top + bottom) / 2, z);
+    this.group.add(mesh);
   }
 }

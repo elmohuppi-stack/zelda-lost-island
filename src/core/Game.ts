@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { InputManager } from '../input/InputManager';
+import { InteractionSystem, type Interactable } from '../interaction/InteractionSystem';
 import { Player } from '../player/Player';
 import { World } from '../world/World';
 import { FixedStepLoop } from './GameLoop';
@@ -16,8 +17,9 @@ export const MAX_FRAME_DELTA = 0.1;
 
 /** Höhe des Blickpunkts über den Füßen der Figur. */
 const LOOK_HEIGHT = 1.3;
-
 const SKY_COLOR = 0x9ed8f0;
+/** Wie lange eine Interaktionsmeldung sichtbar bleibt (ms). */
+const MESSAGE_MS = 4000;
 
 export interface FrameStats {
   fps: number;
@@ -25,6 +27,18 @@ export interface FrameStats {
   /** Zusätzliche Zeilen für das Debug-Overlay. */
   extra: string[];
 }
+
+/** Testpunkte in Spawn-Nähe: ein Sprungblock, eine Mauer und ein Schild mit Text. */
+const INTERACTABLES: Interactable[] = [
+  {
+    id: 'sign_start',
+    x: -4,
+    z: 44,
+    radius: 2.2,
+    prompt: 'Schild lesen',
+    message: 'Ein verwitterter Stein: „Hier ruht, was einst die Insel trug.“',
+  },
+];
 
 /**
  * Hauptklasse: Renderer, Szene, Spiel-Zustand und Game Loop.
@@ -40,16 +54,27 @@ export class Game {
   onFrame: ((stats: FrameStats) => void) | null = null;
 
   private readonly input: InputManager;
+  private readonly interaction: InteractionSystem;
   private readonly loop = new FixedStepLoop(SIM_STEP, MAX_FRAME_DELTA);
   private readonly fpsSamples: number[] = [];
   private readonly menu: HTMLElement | null;
   private readonly menuText: HTMLElement | null;
+  private readonly promptEl: HTMLElement | null;
+  private readonly messageEl: HTMLElement | null;
   private lastTime = 0;
   private running = false;
   private playing = false;
   private started = false;
+  private messageUntil = 0;
 
-  constructor(container: HTMLElement, menu: HTMLElement | null) {
+  constructor(
+    container: HTMLElement,
+    ui: {
+      menu: HTMLElement | null;
+      prompt: HTMLElement | null;
+      message: HTMLElement | null;
+    },
+  ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
@@ -74,11 +99,13 @@ export class Game {
 
     this.world = new World();
     this.scene.add(this.world.group);
+    this.placeTestBlocks();
 
-    this.player = new Player(this.world.field, 0, 40);
+    this.player = new Player(this.world.surface, 0, 40);
     this.scene.add(this.player.object);
 
     this.thirdPerson = new ThirdPersonCamera(this.camera);
+    this.interaction = new InteractionSystem(INTERACTABLES);
 
     this.input = new InputManager(this.renderer.domElement, {
       onLockChange: (locked) => {
@@ -88,8 +115,10 @@ export class Game {
     });
     this.input.attach();
 
-    this.menu = menu;
-    this.menuText = menu?.querySelector<HTMLElement>('#menu-text') ?? null;
+    this.menu = ui.menu;
+    this.menuText = ui.menu?.querySelector<HTMLElement>('#menu-text') ?? null;
+    this.promptEl = ui.prompt;
+    this.messageEl = ui.message;
     this.updateMenu();
 
     window.addEventListener('resize', this.handleResize);
@@ -104,10 +133,23 @@ export class Game {
     requestAnimationFrame(this.tick);
   }
 
+  /** Steine zum Ausprobieren: Stufe, Mauer und Schild-Fels. */
+  private placeTestBlocks(): void {
+    this.world.addBlock(-3, 34, 1.6, 1.6, 0.3); // Stufe, begehbar
+    this.world.addBlock(3.5, 36, 0.6, 4, 2.2); // Mauer, blockiert
+    this.world.addBlock(-4, 44, 1.6, 1.6, 1.2); // Fels mit Schild
+  }
+
   /** Sim-Logik. Läuft in festen Schritten von SIM_STEP. */
   private simulate(dt: number): void {
     this.player.beginStep();
-    this.player.step(this.input.snapshot(), this.thirdPerson.yaw, this.world.field, dt);
+    this.player.step(
+      this.input.snapshot(),
+      this.thirdPerson.yaw,
+      this.world.surface,
+      dt,
+      this.world.colliders,
+    );
   }
 
   private readonly tick = (now: number): void => {
@@ -119,21 +161,25 @@ export class Game {
     this.trackFps(frameDelta);
 
     const look = this.input.consumeLook();
+    const wantsInteract = this.input.consumeInteract();
     let alpha = 1;
     if (this.playing) {
       this.thirdPerson.applyLook(look.x, look.y);
       alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
+      this.interaction.update(this.player.body.x, this.player.body.z);
+      if (wantsInteract) this.useInteraction();
     } else {
       this.loop.reset();
     }
 
-    const rendered = this.player.render(alpha);
+    const rendered = this.player.render(alpha, frameDelta);
     this.thirdPerson.update(
       { x: rendered.x, y: rendered.y + LOOK_HEIGHT, z: rendered.z },
       Math.min(frameDelta, MAX_FRAME_DELTA),
-      (x, z) => this.world.field.height(x, z),
+      (x, z) => this.world.surface.height(x, z),
     );
 
+    this.updateHud();
     this.renderer.render(this.scene, this.camera);
 
     this.onFrame?.({
@@ -143,12 +189,36 @@ export class Game {
     });
   };
 
+  private useInteraction(): void {
+    const message = this.interaction.use();
+    if (!message || !this.messageEl) return;
+    this.messageEl.textContent = message;
+    this.messageEl.hidden = false;
+    this.messageUntil = performance.now() + MESSAGE_MS;
+  }
+
+  private updateHud(): void {
+    const target = this.playing ? this.interaction.target : null;
+    if (this.promptEl) {
+      this.promptEl.hidden = !target;
+      if (target) this.promptEl.textContent = `[E] ${target.prompt}`;
+    }
+    if (
+      this.messageEl &&
+      !this.messageEl.hidden &&
+      performance.now() > this.messageUntil
+    ) {
+      this.messageEl.hidden = true;
+    }
+  }
+
   private describePlayer(): string[] {
     const b = this.player.body;
     const speed = Math.hypot(b.vx, b.vz);
     return [
       `Pos: ${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${b.z.toFixed(1)}`,
       `Tempo: ${speed.toFixed(1)} m/s  Boden: ${b.grounded ? 'ja' : 'nein'}${b.steep ? ' (steil)' : ''}`,
+      `Ausdauer: ${(b.stamina * 100).toFixed(0)} %  Coyote: ${b.coyote.toFixed(2)}`,
       `Kamera: yaw ${this.thirdPerson.yaw.toFixed(2)}  pitch ${this.thirdPerson.pitch.toFixed(2)}`,
     ];
   }

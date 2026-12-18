@@ -1,3 +1,4 @@
+import type { Box, ColliderSet } from '../collision/ColliderSet';
 import type { Ground } from '../world/HeightField';
 
 export interface MoveInput {
@@ -6,7 +7,10 @@ export interface MoveInput {
   /** -1 zurück, +1 vorwärts (relativ zur Kamera). */
   moveZ: number;
   run: boolean;
+  /** Sprung wurde in diesem Schritt gedrückt (Flanke). */
   jump: boolean;
+  /** Sprungtaste ist gerade gehalten. Ein frühes Loslassen kürzt den Sprung. */
+  jumpHeld: boolean;
 }
 
 export interface BodyState {
@@ -25,6 +29,16 @@ export interface BodyState {
   steep: boolean;
   /** Blickrichtung der Figur (Rotation um Y). */
   yaw: number;
+  /** Sekunden, in denen ein Sprung nach Verlassen des Bodens noch erlaubt ist. */
+  coyote: number;
+  /** Sekunden, in denen ein früh gedrückter Sprung noch gespeichert ist. */
+  jumpBuffer: number;
+  /** Aktueller Sprung läuft (für die verkürzte Sprunghöhe). */
+  jumping: boolean;
+  /** Sekunden seit der Landung, solange die Landeanimation läuft. */
+  landTimer: number;
+  /** Ausdauer 0..1. */
+  stamina: number;
 }
 
 export interface MovementParams {
@@ -34,8 +48,14 @@ export interface MovementParams {
   accelAir: number;
   gravity: number;
   jumpVelocity: number;
+  /** Faktor auf die Sprunggeschwindigkeit, wenn die Taste früh losgelassen wird. */
+  jumpCutFactor: number;
+  coyoteTime: number;
+  jumpBufferTime: number;
   /** Abstand zum Boden, bis zu dem die Figur beim Bergabgehen angezogen wird. */
   snapDistance: number;
+  /** Höchste Stufe, die die Figur ohne Sprung betritt. */
+  stepHeight: number;
   /** Mindest-Y der Normale für begehbaren Boden (cos 45°). */
   minWalkNormalY: number;
   slideAccel: number;
@@ -43,6 +63,13 @@ export interface MovementParams {
   /** Dämpfung der Rutschgeschwindigkeit, sobald der Boden wieder begehbar ist. */
   slideFriction: number;
   turnRate: number;
+  /** Radius der Figur für Wandkollisionen. */
+  radius: number;
+  staminaDrain: number;
+  staminaRegen: number;
+  /** Mindestausdauer, ab der wieder gerannt werden darf. */
+  staminaMinRun: number;
+  landTime: number;
   /** Halbe Kantenlänge des begehbaren Bereichs. */
   bounds: number;
 }
@@ -55,12 +82,21 @@ export const DEFAULT_MOVEMENT: MovementParams = {
   accelAir: 6,
   gravity: 22,
   jumpVelocity: 8,
+  jumpCutFactor: 0.5,
+  coyoteTime: 0.1,
+  jumpBufferTime: 0.1,
   snapDistance: 0.3,
+  stepHeight: 0.4,
   minWalkNormalY: Math.SQRT1_2,
   slideAccel: 12,
   slideMaxSpeed: 10,
   slideFriction: 6,
   turnRate: 12,
+  radius: 0.35,
+  staminaDrain: 0.35,
+  staminaRegen: 0.25,
+  staminaMinRun: 0.05,
+  landTime: 0.15,
   bounds: 195,
 };
 
@@ -92,7 +128,82 @@ export function createBody(x: number, z: number, ground: Ground): BodyState {
     grounded: true,
     steep: false,
     yaw: 0,
+    coyote: 0,
+    jumpBuffer: 0,
+    jumping: false,
+    landTimer: 0,
+    stamina: 1,
   };
+}
+
+/**
+ * Schiebt die Figur aus blockierenden Quadern heraus und entfernt die Geschwindigkeit
+ * in Richtung der Wand, so dass sie entlang der Wand gleitet.
+ * Quader, deren Oberkante höchstens `stepHeight` über dem Fuß liegt, blockieren nicht.
+ */
+function resolveWalls(
+  body: BodyState,
+  colliders: ColliderSet,
+  p: MovementParams,
+  out: Box[],
+): void {
+  const boxes = colliders.query(body.x, body.z, p.radius, out);
+  for (const box of boxes) {
+    if (box.top <= body.y + p.stepHeight) continue;
+
+    const cx = Math.min(Math.max(body.x, box.minX), box.maxX);
+    const cz = Math.min(Math.max(body.z, box.minZ), box.maxZ);
+    let nx: number;
+    let nz: number;
+    let pen: number;
+
+    const dx = body.x - cx;
+    const dz = body.z - cz;
+    const dist2 = dx * dx + dz * dz;
+    if (dist2 >= p.radius * p.radius) continue;
+
+    if (dist2 > 1e-9) {
+      const dist = Math.sqrt(dist2);
+      nx = dx / dist;
+      nz = dz / dist;
+      pen = p.radius - dist;
+    } else {
+      // Mittelpunkt liegt im Quader: über die nächstgelegene Seite herausschieben.
+      const left = body.x - box.minX;
+      const right = box.maxX - body.x;
+      const back = body.z - box.minZ;
+      const front = box.maxZ - body.z;
+      const min = Math.min(left, right, back, front);
+      if (min === left) {
+        nx = -1;
+        nz = 0;
+        pen = left + p.radius;
+      } else if (min === right) {
+        nx = 1;
+        nz = 0;
+        pen = right + p.radius;
+      } else if (min === back) {
+        nx = 0;
+        nz = -1;
+        pen = back + p.radius;
+      } else {
+        nx = 0;
+        nz = 1;
+        pen = front + p.radius;
+      }
+    }
+
+    body.x += nx * pen;
+    body.z += nz * pen;
+
+    // Geschwindigkeit in Richtung der Wand entfernen (Gleiten bleibt erhalten).
+    const intoVx = Math.min(0, body.vx * nx + body.vz * nz);
+    body.vx -= intoVx * nx;
+    body.vz -= intoVx * nz;
+    const intoSx = Math.min(0, body.sx * nx + body.sz * nz);
+    body.sx -= intoSx * nx;
+    body.sz -= intoSx * nz;
+  }
 }
 
 /**
@@ -108,6 +219,7 @@ export function stepBody(
   ground: Ground,
   dt: number,
   p: MovementParams = DEFAULT_MOVEMENT,
+  colliders: ColliderSet | null = null,
 ): void {
   // Richtungen relativ zur Kamera (auf die Ebene projiziert).
   const forwardX = -Math.sin(cameraYaw);
@@ -124,8 +236,17 @@ export function stepBody(
     dirZ /= dirLength;
   }
 
+  // Ausdauer: Rennen verbraucht, Gehen und Stehen laden auf.
+  const wantsRun = input.run && magnitude > 0.1;
+  const running = wantsRun && body.stamina > p.staminaMinRun;
+  if (running) {
+    body.stamina = Math.max(0, body.stamina - p.staminaDrain * dt);
+  } else {
+    body.stamina = Math.min(1, body.stamina + p.staminaRegen * dt);
+  }
+
   // Horizontal auf Zielgeschwindigkeit beschleunigen.
-  const targetSpeed = (input.run ? p.runSpeed : p.walkSpeed) * magnitude;
+  const targetSpeed = (running ? p.runSpeed : p.walkSpeed) * magnitude;
   const accel = (body.grounded ? p.accelGround : p.accelAir) * dt;
   body.vx = approach(body.vx, dirX * targetSpeed, accel);
   body.vz = approach(body.vz, dirZ * targetSpeed, accel);
@@ -136,10 +257,29 @@ export function stepBody(
     body.yaw = lerpAngle(body.yaw, targetYaw, 1 - Math.exp(-p.turnRate * dt));
   }
 
-  // Sprung nur vom begehbaren Boden aus.
-  if (input.jump && body.grounded && !body.steep) {
+  // Coyote-Time: kurz nach dem Verlassen des Bodens darf noch gesprungen werden.
+  if (body.grounded && !body.steep) {
+    body.coyote = p.coyoteTime;
+  } else {
+    body.coyote = Math.max(0, body.coyote - dt);
+  }
+
+  // Sprungpuffer: ein früh gedrückter Sprung wird kurz gespeichert.
+  if (input.jump) body.jumpBuffer = p.jumpBufferTime;
+  else body.jumpBuffer = Math.max(0, body.jumpBuffer - dt);
+
+  if (body.jumpBuffer > 0 && body.coyote > 0) {
     body.vy = p.jumpVelocity;
     body.grounded = false;
+    body.coyote = 0;
+    body.jumpBuffer = 0;
+    body.jumping = true;
+  }
+
+  // Frühes Loslassen kürzt den aufsteigenden Sprung.
+  if (body.jumping && !input.jumpHeld && body.vy > 0) {
+    body.vy *= p.jumpCutFactor;
+    body.jumping = false;
   }
 
   if (!body.grounded) {
@@ -150,6 +290,9 @@ export function stepBody(
   body.x += (body.vx + body.sx) * dt;
   body.z += (body.vz + body.sz) * dt;
   body.y += body.vy * dt;
+
+  // Wände und Hindernisse.
+  if (colliders) resolveWalls(body, colliders, p, []);
 
   // Begrenzung des Spielfelds.
   if (body.x > p.bounds || body.x < -p.bounds) {
@@ -171,9 +314,11 @@ export function stepBody(
     (body.y <= groundY || (wasGrounded && body.y - groundY <= p.snapDistance));
 
   if (onGround) {
+    if (!wasGrounded && body.vy < -1) body.landTimer = p.landTime;
     body.y = groundY;
     body.vy = 0;
     body.grounded = true;
+    body.jumping = false;
     const n = ground.normal(body.x, body.z);
     body.steep = n.y < p.minWalkNormalY;
     if (body.steep) {
@@ -198,4 +343,6 @@ export function stepBody(
     body.sx *= decay;
     body.sz *= decay;
   }
+
+  body.landTimer = Math.max(0, body.landTimer - dt);
 }

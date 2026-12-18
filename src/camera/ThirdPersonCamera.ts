@@ -11,6 +11,8 @@ export interface ThirdPersonConfig {
   damping: number;
   /** Mindestabstand der Kamera über dem Gelände. */
   clearance: number;
+  /** Vertikale Mausachse umkehren. */
+  invertY: boolean;
 }
 
 export const DEFAULT_THIRD_PERSON: ThirdPersonConfig = {
@@ -20,6 +22,7 @@ export const DEFAULT_THIRD_PERSON: ThirdPersonConfig = {
   sensitivity: 0.0025,
   damping: 12,
   clearance: 0.4,
+  invertY: false,
 };
 
 const COLLISION_STEPS = 20;
@@ -42,9 +45,10 @@ export class ThirdPersonCamera {
   /** Mausbewegung in Pixeln. Mit Maus nach rechts dreht der Blick nach rechts. */
   applyLook(dx: number, dy: number): void {
     const s = this.config.sensitivity;
+    const sign = this.config.invertY ? -1 : 1;
     this.yaw -= dx * s;
     this.pitch = Math.min(
-      Math.max(this.pitch + dy * s, this.config.minPitch),
+      Math.max(this.pitch + sign * dy * s, this.config.minPitch),
       this.config.maxPitch,
     );
   }

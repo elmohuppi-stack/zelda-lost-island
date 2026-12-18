@@ -4,7 +4,7 @@ Ein stilisiertes 3D-Action-Adventure im Browser (Arbeitstitel) – du strandest 
 
 > **Leitsatz:** Eine kleine Insel voller Abenteuer, Geheimnisse und Überraschungen.
 
-**Status:** Phase 1 (Greybox-Bewegung) umgesetzt. Spielfigur läuft, springt und steuert sich über eine Kamera hinter ihr über ein generiertes Testgelände. Gate A (Spielgefühl mit Testern) steht aus. Nächster Schritt: Phase 2 (Spielgefühl, Animationen). Das Gelände entsteht vorerst zur Laufzeit aus einem Seed, die PNG-Heightmap kommt in Phase 3.
+**Status:** Phase 2 (Spielgefühl) größtenteils umgesetzt: Kollision mit Blöcken, Stufen bis 0,4 m, Coyote-Time, Sprungpuffer, verkürzter Sprung, Ausdauer, Animationszustände, Interaktion mit E. Offen für Phase 2: die Figurmodelle (Asset-Entscheidung E4, aktuell Platzhalter) und Gate A mit Testern. Das Gelände entsteht vorerst zur Laufzeit aus einem Seed, die PNG-Heightmap kommt in Phase 3.
 
 ## Eckdaten
 
@@ -45,7 +45,7 @@ Die Entscheidungen E1–E7 (Spielzeit 1–1,5 h, Insel ~700 m, Zelda-Fortschritt
 |---|---|---|
 | 0 | Setup & Pipeline | |
 | 1 | Greybox-Bewegung ✅ | |
-| 2 | Spielgefühl | **A** |
+| 2 | Spielgefühl (Platzhalter-Figur) | **A** |
 | 3 | Welt-Slice | **B** |
 | 4 | Kampf & Gegner | |
 | 5 | Systeme (Inventar, Quests, HUD) | |
