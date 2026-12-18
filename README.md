@@ -4,7 +4,7 @@ Ein stilisiertes 3D-Action-Adventure im Browser (Arbeitstitel) – du strandest 
 
 > **Leitsatz:** Eine kleine Insel voller Abenteuer, Geheimnisse und Überraschungen.
 
-**Status:** Konzeptphase – Planung abgeschlossen, Code noch nicht begonnen. Nächster Schritt: Phase 0 (Setup).
+**Status:** Phase 1 (Greybox-Bewegung) umgesetzt. Spielfigur läuft, springt und steuert sich über eine Kamera hinter ihr über ein generiertes Testgelände. Gate A (Spielgefühl mit Testern) steht aus. Nächster Schritt: Phase 2 (Spielgefühl, Animationen). Das Gelände entsteht vorerst zur Laufzeit aus einem Seed, die PNG-Heightmap kommt in Phase 3.
 
 ## Eckdaten
 
@@ -44,7 +44,7 @@ Die Entscheidungen E1–E7 (Spielzeit 1–1,5 h, Insel ~700 m, Zelda-Fortschritt
 | # | Phase | Gate |
 |---|---|---|
 | 0 | Setup & Pipeline | |
-| 1 | Greybox-Bewegung | |
+| 1 | Greybox-Bewegung ✅ | |
 | 2 | Spielgefühl | **A** |
 | 3 | Welt-Slice | **B** |
 | 4 | Kampf & Gegner | |
@@ -92,7 +92,7 @@ npm test
 npm run build
 ```
 
-*(Die Befehle gelten, sobald Phase 0 umgesetzt ist.)*
+Im Browser auf http://localhost:5173 öffnen, klicken zum Starten. F3 blendet Debug-Werte ein.
 
 ## Lizenzen & Rechtliches
 

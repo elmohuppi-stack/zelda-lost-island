@@ -6,7 +6,7 @@ if (!container) {
   throw new Error('Element #app fehlt in index.html');
 }
 
-const game = new Game(container);
+const game = new Game(container, document.getElementById('menu'));
 const overlayEl = document.getElementById('debug-overlay');
 const debug = overlayEl ? new DebugOverlay(overlayEl) : null;
 

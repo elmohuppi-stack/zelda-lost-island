@@ -7,7 +7,7 @@ export interface RendererInfoLike {
 }
 
 /**
- * Debug-Overlay: FPS, Draw Calls, Dreiecke, Speicher.
+ * Debug-Overlay: FPS, Draw Calls, Dreiecke, Speicher, Spielerdaten.
  * Ein-/Ausblenden mit F3 (siehe main.ts).
  */
 export class DebugOverlay {
@@ -27,6 +27,7 @@ export class DebugOverlay {
       `Draw Calls: ${info.render.calls}`,
       `Dreiecke: ${info.render.triangles}`,
       `Geometrien: ${info.memory.geometries}  Texturen: ${info.memory.textures}`,
+      ...stats.extra,
       '[F3] Overlay aus',
     ].join('\n');
   }

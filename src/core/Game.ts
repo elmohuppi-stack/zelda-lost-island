@@ -1,4 +1,9 @@
 import * as THREE from 'three';
+import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
+import { InputManager } from '../input/InputManager';
+import { Player } from '../player/Player';
+import { World } from '../world/World';
+import { FixedStepLoop } from './GameLoop';
 
 /** Maximaler Pixel-Ratio, um auf HiDPI-Displays die GPU-Last zu begrenzen. */
 export const MAX_PIXEL_RATIO = 2;
@@ -9,36 +14,51 @@ export const SIM_STEP = 1 / 60;
 /** Obergrenze für ein einzelnes Frame-Delta, verhindert Spiralen nach Tab-Wechsel. */
 export const MAX_FRAME_DELTA = 0.1;
 
+/** Höhe des Blickpunkts über den Füßen der Figur. */
+const LOOK_HEIGHT = 1.3;
+
+const SKY_COLOR = 0x9ed8f0;
+
 export interface FrameStats {
   fps: number;
   frameMs: number;
+  /** Zusätzliche Zeilen für das Debug-Overlay. */
+  extra: string[];
 }
 
 /**
- * Hauptklasse: Renderer, Szene, Kamera und Game Loop mit festem Simulationsschritt.
- * Phase 0: nur ein Testwürfel. Spiellogik kommt in späteren Phasen dazu.
+ * Hauptklasse: Renderer, Szene, Spiel-Zustand und Game Loop.
+ * Start und Fortsetzen per Klick, Pause bei Verlust des Mauszeigers oder Tab-Wechsel.
  */
 export class Game {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
+  readonly world: World;
+  readonly player: Player;
+  readonly thirdPerson: ThirdPersonCamera;
   onFrame: ((stats: FrameStats) => void) | null = null;
 
-  private readonly cube: THREE.Mesh;
-  private accumulator = 0;
+  private readonly input: InputManager;
+  private readonly loop = new FixedStepLoop(SIM_STEP, MAX_FRAME_DELTA);
+  private readonly fpsSamples: number[] = [];
+  private readonly menu: HTMLElement | null;
+  private readonly menuText: HTMLElement | null;
   private lastTime = 0;
-  private fpsSamples: number[] = [];
   private running = false;
-  private paused = false;
+  private playing = false;
+  private started = false;
 
-  constructor(private readonly container: HTMLElement) {
+  constructor(container: HTMLElement, menu: HTMLElement | null) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    this.renderer.setClearColor(0x9ed8f0);
+    this.renderer.setClearColor(SKY_COLOR);
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(SKY_COLOR);
+    this.scene.fog = new THREE.Fog(SKY_COLOR, 120, 380);
 
     this.camera = new THREE.PerspectiveCamera(
       60,
@@ -46,20 +66,34 @@ export class Game {
       0.1,
       1000,
     );
-    this.camera.position.set(3, 2.5, 5);
-    this.camera.lookAt(0, 0, 0);
 
-    const light = new THREE.DirectionalLight(0xffffff, 2.2);
-    light.position.set(4, 8, 5);
-    this.scene.add(light);
-    this.scene.add(new THREE.AmbientLight(0xffffff, 0.6));
+    this.scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x6b8f3a, 0.9));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 2);
+    sun.position.set(60, 120, 40);
+    this.scene.add(sun);
 
-    const geometry = new THREE.BoxGeometry(1, 1, 1);
-    const material = new THREE.MeshStandardMaterial({ color: 0xf2a65a });
-    this.cube = new THREE.Mesh(geometry, material);
-    this.scene.add(this.cube);
+    this.world = new World();
+    this.scene.add(this.world.group);
+
+    this.player = new Player(this.world.field, 0, 40);
+    this.scene.add(this.player.object);
+
+    this.thirdPerson = new ThirdPersonCamera(this.camera);
+
+    this.input = new InputManager(this.renderer.domElement, {
+      onLockChange: (locked) => {
+        // Esc oder Verlust des Mauszeigers pausiert das Spiel.
+        if (!locked) this.pause();
+      },
+    });
+    this.input.attach();
+
+    this.menu = menu;
+    this.menuText = menu?.querySelector<HTMLElement>('#menu-text') ?? null;
+    this.updateMenu();
 
     window.addEventListener('resize', this.handleResize);
+    window.addEventListener('mousedown', this.handleActivate);
     document.addEventListener('visibilitychange', this.handleVisibility);
   }
 
@@ -71,31 +105,53 @@ export class Game {
   }
 
   /** Sim-Logik. Läuft in festen Schritten von SIM_STEP. */
-  private update(dt: number): void {
-    this.cube.rotation.y += dt * 0.8;
-    this.cube.rotation.x += dt * 0.3;
+  private simulate(dt: number): void {
+    this.player.beginStep();
+    this.player.step(this.input.snapshot(), this.thirdPerson.yaw, this.world.field, dt);
   }
 
   private readonly tick = (now: number): void => {
     if (!this.running) return;
     requestAnimationFrame(this.tick);
 
-    const frameDelta = Math.min((now - this.lastTime) / 1000, MAX_FRAME_DELTA);
+    const frameDelta = (now - this.lastTime) / 1000;
     this.lastTime = now;
     this.trackFps(frameDelta);
 
-    if (this.paused) return;
-
-    this.accumulator += frameDelta;
-    while (this.accumulator >= SIM_STEP) {
-      this.update(SIM_STEP);
-      this.accumulator -= SIM_STEP;
+    const look = this.input.consumeLook();
+    let alpha = 1;
+    if (this.playing) {
+      this.thirdPerson.applyLook(look.x, look.y);
+      alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
+    } else {
+      this.loop.reset();
     }
+
+    const rendered = this.player.render(alpha);
+    this.thirdPerson.update(
+      { x: rendered.x, y: rendered.y + LOOK_HEIGHT, z: rendered.z },
+      Math.min(frameDelta, MAX_FRAME_DELTA),
+      (x, z) => this.world.field.height(x, z),
+    );
 
     this.renderer.render(this.scene, this.camera);
 
-    this.onFrame?.({ fps: this.currentFps(), frameMs: frameDelta * 1000 });
+    this.onFrame?.({
+      fps: this.currentFps(),
+      frameMs: frameDelta * 1000,
+      extra: this.describePlayer(),
+    });
   };
+
+  private describePlayer(): string[] {
+    const b = this.player.body;
+    const speed = Math.hypot(b.vx, b.vz);
+    return [
+      `Pos: ${b.x.toFixed(1)}, ${b.y.toFixed(1)}, ${b.z.toFixed(1)}`,
+      `Tempo: ${speed.toFixed(1)} m/s  Boden: ${b.grounded ? 'ja' : 'nein'}${b.steep ? ' (steil)' : ''}`,
+      `Kamera: yaw ${this.thirdPerson.yaw.toFixed(2)}  pitch ${this.thirdPerson.pitch.toFixed(2)}`,
+    ];
+  }
 
   private trackFps(frameDelta: number): void {
     this.fpsSamples.push(frameDelta);
@@ -107,6 +163,43 @@ export class Game {
     return total > 0 ? this.fpsSamples.length / total : 0;
   }
 
+  private resume(): void {
+    if (this.playing) return;
+    this.playing = true;
+    this.started = true;
+    this.loop.reset();
+    this.lastTime = performance.now();
+    this.updateMenu();
+  }
+
+  private pause(): void {
+    if (!this.playing) return;
+    this.playing = false;
+    this.input.reset();
+    this.loop.reset();
+    this.updateMenu();
+  }
+
+  private updateMenu(): void {
+    if (this.menu) this.menu.hidden = this.playing;
+    if (this.menuText) {
+      this.menuText.textContent = this.started
+        ? 'Pausiert, klicken zum Fortsetzen'
+        : 'Klicken zum Starten';
+    }
+  }
+
+  /** Erster Klick startet, weiterer Klick setzt fort und fordert den Mauszeiger an. */
+  private readonly handleActivate = (): void => {
+    this.resume();
+    this.input.requestLock();
+  };
+
+  private readonly handleVisibility = (): void => {
+    // Im Hintergrund pausieren, damit kein Spielzustand verloren geht.
+    if (document.hidden) this.pause();
+  };
+
   private readonly handleResize = (): void => {
     const width = window.innerWidth;
     const height = window.innerHeight;
@@ -115,21 +208,4 @@ export class Game {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
   };
-
-  private readonly handleVisibility = (): void => {
-    this.paused = document.hidden;
-    // Nach dem Wiederaufnehmen nicht mit einem riesigen Delta weiterlaufen.
-    this.lastTime = performance.now();
-    this.accumulator = 0;
-  };
-
-  /** Für Tests und Aufräumen. */
-  dispose(): void {
-    this.running = false;
-    window.removeEventListener('resize', this.handleResize);
-    document.removeEventListener('visibilitychange', this.handleVisibility);
-    this.renderer.dispose();
-    this.renderer.domElement.remove();
-    this.container.replaceChildren();
-  }
 }
