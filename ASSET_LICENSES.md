@@ -4,7 +4,8 @@ Jedes Fremd-Asset wird hier eingetragen, bevor es ins Projekt kommt (siehe BAU.m
 
 | Datei / Ordner | Quelle | Lizenz | Autor | Datum | Anmerkung |
 |---|---|---|---|---|---|
-| – | – | – | – | – | Noch keine Assets (Phase 0: nur Testwürfel aus Three.js) |
+| `public/models/characters/quaternius/Superhero_Male_FullBody.gltf` (+ `.bin`, Texturen) | Quaternius, Universal Base Characters [Standard] (kostenloser Teil), https://quaternius.itch.io/universal-base-characters | CC0 1.0 | Quaternius | 2026-12-18 | Figur, 65 Gelenke, 13k Dreiecke. Die Quaternius-Dateien liegen bei Quaternius; Source-Version (600 MB, kostenpflichtig) ist nicht enthalten. |
+| `public/models/animations/UAL2_Standard.glb` | Quaternius, Universal Animation Library 2 [Standard] (kostenloser Teil), https://quaternius.itch.io/universal-animation-library-2 | CC0 1.0 | Quaternius | 2026-12-18 | 43 Animationen, gleicher 65-Gelenk-Rig wie die Basisfigur (geprüft). Lizenztext: `UAL2_License.txt`. |
 
 **Regeln**
 
