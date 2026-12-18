@@ -9,7 +9,7 @@ export interface CharacterAssets {
 
 const BASE = import.meta.env.BASE_URL;
 const MODEL_URL = `${BASE}models/characters/quaternius/Superhero_Male_FullBody.gltf`;
-const ANIM_URL = `${BASE}models/animations/UAL2_Standard.glb`;
+const ANIM_URL = `${BASE}models/animations/UAL1_Standard.glb`;
 
 /** Lädt Figur und Animationen parallel. Quelle und Lizenz: ASSET_LICENSES.md. */
 export async function loadCharacterAssets(): Promise<CharacterAssets> {

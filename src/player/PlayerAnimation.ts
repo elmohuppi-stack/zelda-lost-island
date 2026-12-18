@@ -28,17 +28,15 @@ export interface ClipChoice {
 }
 
 /**
- * Zuordnung Zustand → Clip. Walk und Run nutzen vorläufig denselben Clip
- * (Walk_Carry_Loop), weil die Bibliothek UAL2 keinen einfachen Lauf enthält.
- * Dafür fehlt UAL1 (Locomotion); siehe ASSET_LICENSES.md, sobald geladen.
+ * Zuordnung Zustand → Clip aus der UAL1-Bibliothek (Standard, ohne Root Motion).
  */
 export const CLIP_FOR_STATE: Record<AnimState, ClipChoice> = {
-  idle: { clip: 'Idle_FoldArms_Loop', once: false, timeScale: 1 },
-  walk: { clip: 'Walk_Carry_Loop', once: false, timeScale: 1 },
-  run: { clip: 'Walk_Carry_Loop', once: false, timeScale: 1.5 },
-  jump: { clip: 'NinjaJump_Start', once: true, timeScale: 1 },
-  fall: { clip: 'NinjaJump_Idle_Loop', once: false, timeScale: 1 },
-  land: { clip: 'NinjaJump_Land', once: true, timeScale: 1 },
+  idle: { clip: 'Idle_Loop', once: false, timeScale: 1 },
+  walk: { clip: 'Walk_Loop', once: false, timeScale: 1 },
+  run: { clip: 'Jog_Fwd_Loop', once: false, timeScale: 1 },
+  jump: { clip: 'Jump_Start', once: true, timeScale: 1 },
+  fall: { clip: 'Jump_Loop', once: false, timeScale: 1 },
+  land: { clip: 'Jump_Land', once: true, timeScale: 1 },
 };
 
 /** Bestimmt den Animationszustand aus Körperdaten. Reine Funktion. */
