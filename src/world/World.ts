@@ -4,6 +4,7 @@ import { HeightField, type Ground, type Vec3 } from './HeightField';
 import { generateIsland } from './generateIsland';
 import { buildTerrainGeometry } from './Terrain';
 import { createToonGradient } from './toon';
+import { createWater } from './water';
 
 /** Kantenlänge des Testgeländes in Metern (Greybox, Ziel ist später ~700 m). */
 export const WORLD_SIZE = 400;
@@ -24,6 +25,12 @@ export class World {
   readonly group = new THREE.Group();
   readonly surface: Ground;
   private readonly toonGradient: THREE.DataTexture;
+  private readonly setWaterTime: (seconds: number) => void;
+
+  /** Zeit für Wellen und Schaum, in Sekunden. */
+  update(seconds: number): void {
+    this.setWaterTime(seconds);
+  }
 
   constructor() {
     this.field = new HeightField(
@@ -42,14 +49,9 @@ export class World {
     );
     this.group.add(terrain);
 
-    const waterGeometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE);
-    waterGeometry.rotateX(-Math.PI / 2);
-    const water = new THREE.Mesh(
-      waterGeometry,
-      new THREE.MeshLambertMaterial({ color: 0x3aa0d8, transparent: true, opacity: 0.8 }),
-    );
-    water.position.y = WATER_LEVEL;
-    this.group.add(water);
+    const water = createWater(this.field, WATER_LEVEL);
+    this.setWaterTime = water.setTime;
+    this.group.add(water.mesh);
 
     const field = this.field;
     const colliders = this.colliders;

@@ -168,6 +168,7 @@ export class Game {
 
     const look = this.input.consumeLook();
     const wantsInteract = this.input.consumeInteract();
+    this.world.update(now / 1000);
     let alpha = 1;
     if (this.playing) {
       this.thirdPerson.applyLook(look.x, look.y);
