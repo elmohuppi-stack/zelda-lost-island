@@ -253,7 +253,8 @@ export function stepBody(
 
   // Die Figur dreht sich in Laufrichtung.
   if (magnitude > 0.1) {
-    const targetYaw = Math.atan2(dirX, dirZ);
+    // Konvention: yaw θ schaut nach (−sin θ, −cos θ), also θ = atan2(−dirX, −dirZ).
+    const targetYaw = Math.atan2(-dirX, -dirZ);
     body.yaw = lerpAngle(body.yaw, targetYaw, 1 - Math.exp(-p.turnRate * dt));
   }
 

@@ -75,10 +75,15 @@ describe('Bewegung auf flachem Gelände', () => {
   });
 
   it('dreht die Figur in Laufrichtung', () => {
-    const body = createBody(0, 0, flat);
-    simulate(body, { ...idle, moveX: 1 }, flat, 1);
-    // Nach rechts laufen: Blick nach +X, also yaw nahe +π/2.
-    expect(body.yaw).toBeGreaterThan(1.4);
+    // Nach rechts laufen: Blick nach +X. Konvention: yaw −π/2 schaut nach +X.
+    const right = createBody(0, 0, flat);
+    simulate(right, { ...idle, moveX: 1 }, flat, 1);
+    expect(right.yaw).toBeLessThan(-1.4);
+
+    // Nach vorn laufen (Kamera yaw 0): Blick nach −Z, also yaw 0.
+    const forward = createBody(0, 0, flat);
+    simulate(forward, { ...idle, moveZ: 1 }, flat, 1);
+    expect(Math.abs(forward.yaw)).toBeLessThan(0.05);
   });
 });
 

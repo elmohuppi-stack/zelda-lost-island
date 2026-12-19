@@ -105,11 +105,12 @@ export class HeroRig {
     // Kopf: Hals, Kugel, Augen, Mützen-Kegel mit Hutkrempe und Haarsträhne.
     p.cylinder(this.head, 0.08, 0.09, 0.08, skin, [0, 0.0, 0]);
     p.sphere(this.head, 0.2, skin, [0, 0.2, 0]);
-    p.sphere(this.head, 0.028, dark, [-0.07, 0.22, -0.18]);
-    p.sphere(this.head, 0.028, dark, [0.07, 0.22, -0.18]);
+    // Augen und Mund liegen auf der Kugeloberfläche (Radius 0.2, Mitte bei y 0.2).
+    p.sphere(this.head, 0.03, dark, [-0.07, 0.24, -0.19]);
+    p.sphere(this.head, 0.03, dark, [0.07, 0.24, -0.19]);
     p.add(
       this.head,
-      new THREE.TorusGeometry(0.095, 0.012, 6, 14, Math.PI),
+      new THREE.TorusGeometry(0.045, 0.011, 6, 12, Math.PI),
       dark,
       [0, 0.13, -0.19],
       [0, 0, Math.PI],
