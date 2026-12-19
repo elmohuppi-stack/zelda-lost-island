@@ -3,6 +3,7 @@ import { ColliderSet } from '../collision/ColliderSet';
 import { HeightField, type Ground, type Vec3 } from './HeightField';
 import { generateIsland } from './generateIsland';
 import { buildTerrainGeometry } from './Terrain';
+import { createToonGradient } from './toon';
 
 /** Kantenlänge des Testgeländes in Metern (Greybox, Ziel ist später ~700 m). */
 export const WORLD_SIZE = 400;
@@ -22,6 +23,7 @@ export class World {
   readonly colliders = new ColliderSet();
   readonly group = new THREE.Group();
   readonly surface: Ground;
+  private readonly toonGradient: THREE.DataTexture;
 
   constructor() {
     this.field = new HeightField(
@@ -30,9 +32,13 @@ export class World {
       WORLD_SIZE,
     );
 
+    this.toonGradient = createToonGradient();
     const terrain = new THREE.Mesh(
       buildTerrainGeometry(this.field),
-      new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
+      new THREE.MeshToonMaterial({
+        vertexColors: true,
+        gradientMap: this.toonGradient,
+      }),
     );
     this.group.add(terrain);
 
@@ -84,7 +90,10 @@ export class World {
     const geometry = new THREE.BoxGeometry(sizeX, top - bottom, sizeZ);
     const mesh = new THREE.Mesh(
       geometry,
-      new THREE.MeshLambertMaterial({ color: COLOR_STONE, flatShading: true }),
+      new THREE.MeshToonMaterial({
+        color: COLOR_STONE,
+        gradientMap: this.toonGradient,
+      }),
     );
     mesh.position.set(x, (top + bottom) / 2, z);
     this.group.add(mesh);

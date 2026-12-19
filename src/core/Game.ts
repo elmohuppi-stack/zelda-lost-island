@@ -5,6 +5,7 @@ import { InteractionSystem, type Interactable } from '../interaction/Interaction
 import type { CharacterAssets } from '../player/characterAssets';
 import { figureOpacity } from '../player/figureFade';
 import { Player } from '../player/Player';
+import { createSky } from '../world/sky';
 import { World } from '../world/World';
 import { FixedStepLoop } from './GameLoop';
 
@@ -20,6 +21,7 @@ export const MAX_FRAME_DELTA = 0.1;
 /** Höhe des Blickpunkts über den Füßen der Figur. */
 const LOOK_HEIGHT = 1.3;
 const SKY_COLOR = 0x9ed8f0;
+const SKY_ZENITH = 0x4f9fe0;
 /** Wie lange eine Interaktionsmeldung sichtbar bleibt (ms). */
 const MESSAGE_MS = 4000;
 
@@ -87,6 +89,7 @@ export class Game {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(SKY_COLOR);
     this.scene.fog = new THREE.Fog(SKY_COLOR, 120, 380);
+    this.scene.add(createSky(SKY_COLOR, SKY_ZENITH));
 
     this.camera = new THREE.PerspectiveCamera(
       60,
