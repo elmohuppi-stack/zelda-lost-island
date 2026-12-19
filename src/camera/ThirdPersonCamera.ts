@@ -65,6 +65,7 @@ export class ThirdPersonCamera {
   pitch = 0.35;
   private readonly position = new THREE.Vector3();
   private initialized = false;
+  private lastDistance = 0;
 
   constructor(
     private readonly camera: THREE.PerspectiveCamera,
@@ -121,5 +122,15 @@ export class ThirdPersonCamera {
 
     this.camera.position.copy(this.position);
     this.camera.lookAt(target.x, target.y, target.z);
+
+    const dx = this.position.x - target.x;
+    const dy = this.position.y - target.y;
+    const dz = this.position.z - target.z;
+    this.lastDistance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  /** Tatsächlicher Abstand der Kamera zum Ziel (nach Wandkollision und Dämpfung). */
+  get cameraDistance(): number {
+    return this.lastDistance;
   }
 }

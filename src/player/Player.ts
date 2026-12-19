@@ -33,6 +33,11 @@ export class Player {
   private readonly mixer: THREE.AnimationMixer;
   private readonly actions: Record<AnimState, THREE.AnimationAction>;
   private current: AnimState | null = null;
+  private opacity = 1;
+  private readonly baseMaterial = new Map<
+    THREE.Material,
+    { transparent: boolean; opacity: number; depthWrite: boolean }
+  >();
 
   constructor(
     ground: Ground,
@@ -99,6 +104,37 @@ export class Player {
     this.mixer.update(frameDt);
 
     return this.rendered;
+  }
+
+  /**
+   * Blendet das Modell aus (0..1 = Deckkraft). Ursprüngliche Material-Werte bleiben erhalten,
+   * voll sichtbar stellt wieder alles her.
+   */
+  setOpacity(opacity: number): void {
+    if (opacity === this.opacity) return;
+    this.opacity = opacity;
+    const full = opacity >= 1;
+    this.object.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const m of materials) {
+        let base = this.baseMaterial.get(m);
+        if (!base) {
+          base = {
+            transparent: m.transparent,
+            opacity: m.opacity,
+            depthWrite: m.depthWrite,
+          };
+          this.baseMaterial.set(m, base);
+        }
+        const transparent = full ? base.transparent : true;
+        if (m.transparent !== transparent) m.needsUpdate = true;
+        m.transparent = transparent;
+        m.opacity = full ? base.opacity : base.opacity * opacity;
+        m.depthWrite = full ? base.depthWrite : false;
+      }
+    });
   }
 
   /** Wechselt zum Clip des Zustands. Gleicher Clip: nur das Tempo ändert sich. */

@@ -3,6 +3,7 @@ import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { InputManager } from '../input/InputManager';
 import { InteractionSystem, type Interactable } from '../interaction/InteractionSystem';
 import type { CharacterAssets } from '../player/characterAssets';
+import { figureOpacity } from '../player/figureFade';
 import { Player } from '../player/Player';
 import { World } from '../world/World';
 import { FixedStepLoop } from './GameLoop';
@@ -181,6 +182,7 @@ export class Game {
       (x, z) => this.world.surface.height(x, z),
       this.world.colliders,
     );
+    this.player.setOpacity(figureOpacity(this.thirdPerson.cameraDistance));
 
     this.updateHud();
     this.renderer.render(this.scene, this.camera);
