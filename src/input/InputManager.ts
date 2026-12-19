@@ -32,6 +32,9 @@ export class InputManager {
   private jumpQueued = false;
   private interactQueued = false;
   private attackQueued = false;
+  private lockQueued = false;
+  private rollQueued = false;
+  private blockHeld = false;
   private lookX = 0;
   private lookY = 0;
   locked = false;
@@ -47,6 +50,7 @@ export class InputManager {
     window.addEventListener('blur', this.reset);
     window.addEventListener('mousemove', this.onMouseMove);
     window.addEventListener('mousedown', this.onMouseDown);
+    window.addEventListener('mouseup', this.onMouseUp);
     window.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
   }
@@ -78,6 +82,38 @@ export class InputManager {
     return pressed;
   }
 
+  /** Schild gehoben (rechte Maustaste gehalten). */
+  isBlocking(): boolean {
+    return this.blockHeld;
+  }
+
+  /** Bewegungsrichtung ohne Verbrauch von Eingaben (für Richtung der Rolle). */
+  peekMove(): { moveX: number; moveZ: number } {
+    const down = (code: string): boolean => this.keys.has(code);
+    return {
+      moveZ:
+        (down('KeyW') || down('ArrowUp') ? 1 : 0) -
+        (down('KeyS') || down('ArrowDown') ? 1 : 0),
+      moveX:
+        (down('KeyD') || down('ArrowRight') ? 1 : 0) -
+        (down('KeyA') || down('ArrowLeft') ? 1 : 0),
+    };
+  }
+
+  /** Ob Q seit dem letzten Aufruf gedrückt wurde (Zielsperre an/aus). */
+  consumeLock(): boolean {
+    const pressed = this.lockQueued;
+    this.lockQueued = false;
+    return pressed;
+  }
+
+  /** Ob Strg seit dem letzten Aufruf gedrückt wurde (Ausweichrolle). */
+  consumeRoll(): boolean {
+    const pressed = this.rollQueued;
+    this.rollQueued = false;
+    return pressed;
+  }
+
   /** Ob der Schlag (linke Maustaste, nur mit Mauszeiger) seit dem letzten Aufruf kam. */
   consumeAttack(): boolean {
     const pressed = this.attackQueued;
@@ -99,6 +135,9 @@ export class InputManager {
     this.jumpQueued = false;
     this.interactQueued = false;
     this.attackQueued = false;
+    this.lockQueued = false;
+    this.rollQueued = false;
+    this.blockHeld = false;
     this.lookX = 0;
     this.lookY = 0;
   };
@@ -115,6 +154,13 @@ export class InputManager {
     if (PREVENT_DEFAULT_CODES.has(event.code)) event.preventDefault();
     if (event.code === 'Space' && !event.repeat) this.jumpQueued = true;
     if (event.code === 'KeyE' && !event.repeat) this.interactQueued = true;
+    if (event.code === 'KeyQ' && !event.repeat) this.lockQueued = true;
+    if (
+      (event.code === 'ControlLeft' || event.code === 'ControlRight') &&
+      !event.repeat
+    ) {
+      this.rollQueued = true;
+    }
     this.keys.add(event.code);
   };
 
@@ -129,7 +175,13 @@ export class InputManager {
   };
 
   private readonly onMouseDown = (event: MouseEvent): void => {
-    if (event.button === 0 && this.locked) this.attackQueued = true;
+    if (!this.locked) return;
+    if (event.button === 0) this.attackQueued = true;
+    if (event.button === 2) this.blockHeld = true;
+  };
+
+  private readonly onMouseUp = (event: MouseEvent): void => {
+    if (event.button === 2) this.blockHeld = false;
   };
 
   private readonly onContextMenu = (event: Event): void => {

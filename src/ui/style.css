@@ -108,3 +108,26 @@ body {
 .debug-overlay[hidden] {
   display: none;
 }
+
+/* HUD: Herzen oben rechts, Zielhinweis darunter (Phase 4). */
+.hud-hearts,
+.hud-lock {
+  position: fixed;
+  right: 16px;
+  pointer-events: none;
+  font-family: system-ui, sans-serif;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+}
+
+.hud-hearts {
+  top: 12px;
+  font-size: 26px;
+  color: #ff5a6e;
+  letter-spacing: 4px;
+}
+
+.hud-lock {
+  top: 52px;
+  font-size: 14px;
+  color: #fff;
+}

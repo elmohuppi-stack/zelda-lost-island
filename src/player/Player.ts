@@ -7,6 +7,7 @@ import {
   stepSwing,
   type Swing,
 } from '../combat/swing';
+import { isBlockedFrom } from '../combat/defense';
 import type { Ground, Vec3 } from '../world/HeightField';
 import type { CharacterAssets } from './characterAssets';
 import {
@@ -29,6 +30,10 @@ const FADE_SECONDS = 0.2;
 export const PLAYER_MAX_HP = 6;
 const INVULNERABLE_TIME = 1;
 const HIT_KNOCKBACK = 1.2;
+/** Ausweichrolle: Geschwindigkeit (m/s) während der Animation. */
+const ROLL_SPEED = 6;
+/** Rückstoß, wenn ein Angriff am Schild abprallt (m). */
+const BLOCK_KNOCKBACK = 0.3;
 
 /**
  * Die Spielfigur: Zustand (Simulation) und animiertes Modell (Darstellung).
@@ -53,6 +58,13 @@ export class Player {
   private readonly spawnX: number;
   private readonly spawnZ: number;
   private readonly attackDuration: number;
+  private readonly rollDuration: number;
+  private rollTime = 0;
+  private rollDx = 0;
+  private rollDz = 0;
+  /** Schild gehoben (Rechtsklick). */
+  blocking = false;
+  private readonly shield: THREE.Mesh;
   private readonly baseMaterial = new Map<
     THREE.Material,
     { transparent: boolean; opacity: number; depthWrite: boolean }
@@ -80,10 +92,72 @@ export class Player {
     this.mixer = new THREE.AnimationMixer(character.model);
     this.actions = this.createActions(character.clips);
     this.attackDuration = this.actions.attack.getClip().duration;
+    this.rollDuration = this.actions.roll.getClip().duration;
+
+    // Schild (Greybox): eine Scheibe vor der linken Schulter, nur sichtbar beim Blocken.
+    this.shield = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.35, 0.35, 0.07, 14),
+      new THREE.MeshLambertMaterial({ color: 0x5a6b8c }),
+    );
+    this.shield.rotation.x = Math.PI / 2;
+    this.shield.position.set(0.4, 1.0, -0.35);
+    this.shield.castShadow = true;
+    this.shield.visible = false;
+    this.object.add(this.shield);
+  }
+
+  get rolling(): boolean {
+    return this.rollTime > 0;
+  }
+
+  /** Hebt oder senkt den Schild. */
+  setBlocking(on: boolean): void {
+    this.blocking = on;
+    this.shield.visible = on;
+  }
+
+  /** Blickrichtung setzen (z. B. auf ein anvisiertes Ziel). */
+  setFacing(yaw: number): void {
+    this.body.yaw = yaw;
+  }
+
+  /**
+   * Startet eine Ausweichrolle in Richtung (dx, dz). Ohne Richtung rollt die Figur nach vorn.
+   * Nur am Boden und ohne laufenden Schlag. Gibt zurück, ob sie begonnen hat.
+   */
+  tryRoll(dx: number, dz: number): boolean {
+    if (this.rollTime > 0 || this.swing.running || !this.body.grounded) return false;
+    const len = Math.hypot(dx, dz);
+    if (len > 1e-6) {
+      this.rollDx = dx / len;
+      this.rollDz = dz / len;
+    } else {
+      this.rollDx = -Math.sin(this.body.yaw);
+      this.rollDz = -Math.cos(this.body.yaw);
+    }
+    this.rollTime = this.rollDuration;
+    this.setBlocking(false);
+    return true;
+  }
+
+  /** Bewegt die Figur während der Rolle und zählt die Zeit herunter. */
+  updateRoll(dt: number, ground: Ground, colliders: ColliderSet | null): void {
+    if (this.rollTime <= 0) return;
+    const b = this.body;
+    const nx = b.x + this.rollDx * ROLL_SPEED * dt;
+    const nz = b.z + this.rollDz * ROLL_SPEED * dt;
+    const blocked =
+      colliders !== null && colliders.topNear(nx, nz, 0.4) > ground.height(nx, nz) + 0.4;
+    if (!blocked) {
+      b.x = nx;
+      b.z = nz;
+    }
+    this.rollTime = Math.max(0, this.rollTime - dt);
   }
 
   /** Startet einen Schlag, falls keiner läuft. Gibt zurück, ob er begonnen hat. */
   tryAttack(): boolean {
+    if (this.rollTime > 0) return false;
     return startSwing(this.swing, this.attackDuration);
   }
 
@@ -103,10 +177,21 @@ export class Player {
 
   /**
    * Schaden durch einen Gegner an (fx, fz). Rückstoß weg von dort. Bei 0 Herzen
-   * wird die Figur am Spawn neu gesetzt. Gibt zurück, was passiert ist.
+   * wird die Figur am Spawn neu gesetzt. Während der Rolle und hinter dem Schild
+   * bleibt der Schaden aus. Gibt zurück, was passiert ist.
    */
-  takeDamage(amount: number, fx: number, fz: number): 'ignored' | 'hit' | 'died' {
-    if (this.invulnerable > 0 || this.hp <= 0) return 'ignored';
+  takeDamage(
+    amount: number,
+    fx: number,
+    fz: number,
+  ): 'ignored' | 'hit' | 'blocked' | 'died' {
+    if (this.invulnerable > 0 || this.hp <= 0 || this.rollTime > 0) return 'ignored';
+    if (this.blocking && isBlockedFrom(this.body.yaw, this.body.x, this.body.z, fx, fz)) {
+      const d = Math.max(Math.hypot(this.body.x - fx, this.body.z - fz), 1e-6);
+      this.body.x += ((this.body.x - fx) / d) * BLOCK_KNOCKBACK;
+      this.body.z += ((this.body.z - fz) / d) * BLOCK_KNOCKBACK;
+      return 'blocked';
+    }
     this.hp = Math.max(0, this.hp - amount);
     this.invulnerable = INVULNERABLE_TIME;
     if (this.hp === 0) {
@@ -174,7 +259,9 @@ export class Player {
     this.object.position.set(this.rendered.x, this.rendered.y, this.rendered.z);
     this.object.rotation.y = b.yaw;
 
-    this.playState(this.swing.running ? 'attack' : selectAnimState(b));
+    const state: AnimState =
+      this.rollTime > 0 ? 'roll' : this.swing.running ? 'attack' : selectAnimState(b);
+    this.playState(state);
     this.mixer.update(frameDt);
 
     return this.rendered;

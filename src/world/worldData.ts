@@ -1,3 +1,5 @@
+import { ENEMY_KIND_NAMES, type EnemyKind } from '../enemy/kinds';
+
 /**
  * Weltdaten aus `public/data/world.json` (Format: BAU.md Abschnitt 5).
  * Der Parser prüft alles, bevor die Welt aufgebaut wird, und nennt bei Fehlern den Pfad.
@@ -35,7 +37,7 @@ export interface SignObject {
 export interface EnemyObject {
   type: 'enemy';
   id: string;
-  kind: 'forest_critter';
+  kind: EnemyKind;
   x: number;
   z: number;
 }
@@ -132,13 +134,13 @@ function parseObject(input: unknown, index: number): WorldObject {
         message: text(obj, 'message', at),
       };
     case 'enemy':
-      if (obj.kind !== 'forest_critter') {
+      if (!ENEMY_KIND_NAMES.includes(obj.kind as EnemyKind)) {
         throw new DataError(`${at}.kind`, `unbekannt: ${String(obj.kind)}`);
       }
       return {
         type: 'enemy',
         id,
-        kind: 'forest_critter',
+        kind: obj.kind as EnemyKind,
         x: number(obj, 'x', at),
         z: number(obj, 'z', at),
       };

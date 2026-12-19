@@ -5,6 +5,13 @@ import { InteractionSystem, type Interactable } from '../interaction/Interaction
 import type { CharacterAssets } from '../player/characterAssets';
 import { Enemy } from '../enemy/Enemy';
 import { ENEMY_TUNING } from '../enemy/brain';
+import {
+  BLOCK_SPEED_FACTOR,
+  LOCK_BREAK_RANGE,
+  LOCK_RANGE,
+  nearestIndex,
+} from '../combat/defense';
+import { lerpAngle } from '../player/PlayerMovement';
 import { figureOpacity } from '../player/figureFade';
 import { Player, PLAYER_MAX_HP } from '../player/Player';
 import type { Vec3 } from '../world/HeightField';
@@ -27,6 +34,10 @@ export const MAX_FRAME_DELTA = 0.1;
 const LOOK_HEIGHT = 1.3;
 const SKY_COLOR = 0x9ed8f0;
 const SKY_ZENITH = 0x4f9fe0;
+/** Kurzes Einfrieren der Simulation bei einem Treffer (s), macht Schläge spürbar. */
+const HIT_STOP_SECONDS = 0.07;
+/** Wie schnell die Kamera auf ein anvisiertes Ziel schwenkt (1/s). */
+const LOCK_TURN_RATE = 6;
 /** Wie lange eine Interaktionsmeldung sichtbar bleibt (ms). */
 const MESSAGE_MS = 4000;
 
@@ -54,6 +65,11 @@ export class Game {
   private readonly interaction: InteractionSystem;
   private readonly sun: THREE.DirectionalLight;
   private readonly enemies: Enemy[] = [];
+  /** Anvisierter Gegner (Q), oder null. */
+  private lock: Enemy | null = null;
+  private hitStop = 0;
+  private readonly heartsEl: HTMLElement;
+  private readonly lockEl: HTMLElement;
   private readonly loop = new FixedStepLoop(SIM_STEP, MAX_FRAME_DELTA);
   private readonly fpsSamples: number[] = [];
   private readonly menu: HTMLElement | null;
@@ -127,6 +143,7 @@ export class Game {
       if (obj.type !== 'enemy') continue;
       const enemy = new Enemy(
         obj.id,
+        obj.kind,
         obj.x,
         obj.z,
         this.world.surface,
@@ -166,6 +183,15 @@ export class Game {
     });
     this.input.attach();
 
+    this.heartsEl = document.createElement('div');
+    this.heartsEl.className = 'hud-hearts';
+    this.heartsEl.hidden = true;
+    document.body.appendChild(this.heartsEl);
+    this.lockEl = document.createElement('div');
+    this.lockEl.className = 'hud-lock';
+    this.lockEl.hidden = true;
+    document.body.appendChild(this.lockEl);
+
     this.menu = ui.menu;
     this.menuText = ui.menu?.querySelector<HTMLElement>('#menu-text') ?? null;
     this.promptEl = ui.prompt;
@@ -194,15 +220,73 @@ export class Game {
 
   /** Sim-Logik. Läuft in festen Schritten von SIM_STEP. */
   private simulate(dt: number): void {
-    this.player.beginStep();
-    this.player.step(
-      this.input.snapshot(),
-      this.thirdPerson.yaw,
-      this.world.surface,
-      dt,
-      this.world.colliders,
-    );
+    const { player, world } = this;
+    player.beginStep();
+    const input = this.input.snapshot();
+    const blocking =
+      this.input.isBlocking() &&
+      player.body.grounded &&
+      !player.swing.running &&
+      !player.rolling;
+    player.setBlocking(blocking);
+    if (blocking) {
+      input.moveX *= BLOCK_SPEED_FACTOR;
+      input.moveZ *= BLOCK_SPEED_FACTOR;
+      input.run = false;
+    }
+    if (player.rolling) {
+      input.moveX = 0;
+      input.moveZ = 0;
+      input.run = false;
+      input.jump = false;
+    }
+    player.step(input, this.thirdPerson.yaw, world.surface, dt, world.colliders);
+    player.updateRoll(dt, world.surface, world.colliders);
     this.updateCombat(dt);
+  }
+
+  /** Schwenkt die Kamera auf das anvisierte Ziel und dreht die Figur zu ihm. */
+  private updateLock(dt: number): void {
+    const target = this.lock;
+    if (!target) return;
+    const b = this.player.body;
+    const vx = target.x - b.x;
+    const vz = target.z - b.z;
+    if (!target.alive || Math.hypot(vx, vz) > LOCK_BREAK_RANGE) {
+      this.lock = null;
+      return;
+    }
+    const yaw = Math.atan2(-vx, -vz);
+    this.thirdPerson.yaw = lerpAngle(
+      this.thirdPerson.yaw,
+      yaw,
+      1 - Math.exp(-LOCK_TURN_RATE * dt),
+    );
+  }
+
+  private toggleLock(): void {
+    if (this.lock) {
+      this.lock = null;
+      return;
+    }
+    const b = this.player.body;
+    const index = nearestIndex(
+      b.x,
+      b.z,
+      this.enemies.map((e) => ({ x: e.x, z: e.z, alive: e.alive })),
+      LOCK_RANGE,
+    );
+    this.lock = index >= 0 ? this.enemies[index] : null;
+  }
+
+  /** Startet eine Ausweichrolle in die Richtung, in die gerade gelaufen wird. */
+  private startRoll(): void {
+    const { moveX, moveZ } = this.input.peekMove();
+    const yaw = this.thirdPerson.yaw;
+    // Richtungen wie in PlayerMovement: vorn (-sin, -cos), rechts (cos, -sin).
+    const dx = Math.cos(yaw) * moveX - Math.sin(yaw) * moveZ;
+    const dz = -Math.sin(yaw) * moveX - Math.cos(yaw) * moveZ;
+    this.player.tryRoll(dx, dz);
   }
 
   private readonly tick = (now: number): void => {
@@ -216,14 +300,23 @@ export class Game {
     const look = this.input.consumeLook();
     const wantsInteract = this.input.consumeInteract();
     const wantsAttack = this.input.consumeAttack();
+    const wantsLock = this.input.consumeLock();
+    const wantsRoll = this.input.consumeRoll();
     this.world.update(now / 1000);
     let alpha = 1;
     if (this.playing) {
       this.thirdPerson.applyLook(look.x, look.y);
-      alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
+      if (wantsLock) this.toggleLock();
+      this.updateLock(frameDelta);
+      if (this.hitStop > 0) {
+        this.hitStop = Math.max(0, this.hitStop - frameDelta);
+      } else {
+        alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
+      }
       this.interaction.update(this.player.body.x, this.player.body.z);
       if (wantsInteract) this.useInteraction();
       if (wantsAttack) this.player.tryAttack();
+      if (wantsRoll) this.startRoll();
     } else {
       this.loop.reset();
     }
@@ -251,10 +344,17 @@ export class Game {
   /** Ein Schritt der Kampf-Logik: Treffer des Schlags, dann Gegner-Angriffe. */
   private updateCombat(dt: number): void {
     const body = this.player.body;
+    if (this.lock) {
+      // Mit Ziel blickt die Figur auf den Gegner, nicht in Laufrichtung.
+      this.player.setFacing(Math.atan2(-(this.lock.x - body.x), -(this.lock.z - body.z)));
+    }
     const swinging = this.player.updateSwing(dt);
     for (const enemy of this.enemies) {
       if (swinging && enemy.alive && this.player.strikes(enemy.id, enemy.x, enemy.z)) {
+        const wasAlive = enemy.alive;
         enemy.hit(body.x, body.z);
+        this.hitStop = HIT_STOP_SECONDS;
+        if (wasAlive && !enemy.alive) this.showMessage(`${enemy.label} besiegt.`);
       }
     }
     const reach = ENEMY_TUNING.attackRange + 0.5;
@@ -283,6 +383,11 @@ export class Game {
   }
 
   private updateHud(): void {
+    this.heartsEl.hidden = !this.playing;
+    const hp = this.player.hp;
+    this.heartsEl.textContent = '♥'.repeat(hp) + '♡'.repeat(PLAYER_MAX_HP - hp);
+    this.lockEl.hidden = !(this.playing && this.lock);
+    if (this.lock) this.lockEl.textContent = `Ziel: ${this.lock.label}`;
     const target = this.playing ? this.interaction.target : null;
     if (this.promptEl) {
       this.promptEl.hidden = !target;
@@ -306,7 +411,7 @@ export class Game {
       `Ausdauer: ${(b.stamina * 100).toFixed(0)} %  Coyote: ${b.coyote.toFixed(2)}`,
       `Kamera: yaw ${this.thirdPerson.yaw.toFixed(2)}  pitch ${this.thirdPerson.pitch.toFixed(2)}`,
       `HP: ${this.player.hp}/${PLAYER_MAX_HP}  Schlag: ${this.player.swing.running ? 'läuft' : 'bereit'}`,
-      `Gegner: ${this.enemies.filter((e) => e.alive).length}/${this.enemies.length}`,
+      `Gegner: ${this.enemies.filter((e) => e.alive).length}/${this.enemies.length}  Schild: ${this.player.blocking ? 'ja' : 'nein'}  Rolle: ${this.player.rolling ? 'ja' : 'nein'}`,
     ];
   }
 

@@ -20,6 +20,9 @@ export interface EnemyBrain {
   state: EnemyState;
   timer: number;
   hp: number;
+  maxHp: number;
+  /** Vorbereitung eines Angriffs (s), je nach Gegnerart. */
+  windup: number;
 }
 
 export interface BrainStep {
@@ -31,8 +34,11 @@ export interface BrainStep {
   respawned: boolean;
 }
 
-export function createBrain(): EnemyBrain {
-  return { state: 'idle', timer: 0, hp: ENEMY_TUNING.maxHp };
+export function createBrain(
+  maxHp: number = ENEMY_TUNING.maxHp,
+  windup: number = ENEMY_TUNING.windup,
+): EnemyBrain {
+  return { state: 'idle', timer: 0, hp: maxHp, maxHp, windup };
 }
 
 /** Verarbeitet einen Treffer. Bei 0 Lebenspunkten stirbt der Gegner und wird später neu gesetzt. */
@@ -58,7 +64,7 @@ export function stepBrain(brain: EnemyBrain, dist: number, dt: number): BrainSte
       brain.timer -= dt;
       if (brain.timer <= 0) {
         brain.state = 'idle';
-        brain.hp = T.maxHp;
+        brain.hp = brain.maxHp;
         step.respawned = true;
       }
       break;
@@ -74,7 +80,7 @@ export function stepBrain(brain: EnemyBrain, dist: number, dt: number): BrainSte
         brain.state = 'idle';
       } else if (dist < T.attackRange) {
         brain.state = 'attack';
-        brain.timer = T.windup;
+        brain.timer = brain.windup;
       } else {
         step.moving = true;
       }

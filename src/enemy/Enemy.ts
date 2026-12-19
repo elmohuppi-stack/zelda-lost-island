@@ -2,11 +2,8 @@ import * as THREE from 'three';
 import type { ColliderSet } from '../collision/ColliderSet';
 import type { Ground } from '../world/HeightField';
 import { createBrain, damageBrain, stepBrain, type EnemyBrain } from './brain';
+import { ENEMY_KINDS, type EnemyKind, type EnemyProfile } from './kinds';
 
-/** Laufgeschwindigkeit (m/s) und Körpermaße des Greybox-Gegners. */
-export const ENEMY_SPEED = 2.4;
-const BODY_RADIUS = 0.4;
-const BODY_LENGTH = 0.7;
 /** Wie hoch ein Block sein darf, bevor der Gegner ihn als Wand sieht (m). */
 const STEP = 0.4;
 const KNOCKBACK = 0.6;
@@ -19,7 +16,8 @@ const FLASH_TIME = 0.15;
  */
 export class Enemy {
   readonly object = new THREE.Group();
-  readonly brain: EnemyBrain = createBrain();
+  readonly brain: EnemyBrain;
+  readonly profile: EnemyProfile;
   x: number;
   z: number;
   private flash = 0;
@@ -27,24 +25,33 @@ export class Enemy {
 
   constructor(
     readonly id: string,
+    readonly kind: EnemyKind,
     private readonly spawnX: number,
     private readonly spawnZ: number,
     private readonly ground: Ground,
     private readonly colliders: ColliderSet,
     gradient: THREE.Texture,
   ) {
+    this.profile = ENEMY_KINDS[kind];
+    this.brain = createBrain(this.profile.maxHp, this.profile.windup);
     this.x = spawnX;
     this.z = spawnZ;
-    const geometry = new THREE.CapsuleGeometry(BODY_RADIUS, BODY_LENGTH, 4, 8);
-    geometry.translate(0, BODY_RADIUS + BODY_LENGTH / 2, 0);
+    const { radius, length } = this.profile;
+    const geometry = new THREE.CapsuleGeometry(radius, length, 4, 8);
+    geometry.translate(0, radius + length / 2, 0);
     this.material = new THREE.MeshToonMaterial({
-      color: 0x7a3e8c,
+      color: this.profile.color,
       gradientMap: gradient,
     });
     const mesh = new THREE.Mesh(geometry, this.material);
+    mesh.scale.setScalar(this.profile.scale);
     mesh.castShadow = true;
     this.object.add(mesh);
     this.place();
+  }
+
+  get label(): string {
+    return this.profile.label;
   }
 
   get alive(): boolean {
@@ -62,8 +69,8 @@ export class Enemy {
     if (step.moving) {
       const d = Math.max(dist, 1e-6);
       this.tryMove(
-        ((px - this.x) / d) * ENEMY_SPEED * dt,
-        ((pz - this.z) / d) * ENEMY_SPEED * dt,
+        ((px - this.x) / d) * this.profile.speed * dt,
+        ((pz - this.z) / d) * this.profile.speed * dt,
       );
     }
     if (this.flash > 0) this.flash = Math.max(0, this.flash - dt);
@@ -84,7 +91,7 @@ export class Enemy {
     const nx = this.x + dx;
     const nz = this.z + dz;
     const floor = this.ground.height(nx, nz);
-    if (this.colliders.topNear(nx, nz, BODY_RADIUS) > floor + STEP) return;
+    if (this.colliders.topNear(nx, nz, this.profile.radius) > floor + STEP) return;
     this.x = nx;
     this.z = nz;
   }

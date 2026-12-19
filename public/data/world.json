@@ -48,6 +48,20 @@
       "kind": "forest_critter",
       "x": -10,
       "z": 30
+    },
+    {
+      "type": "enemy",
+      "id": "enemy_bandit_01",
+      "kind": "bandit",
+      "x": -18,
+      "z": 24
+    },
+    {
+      "type": "enemy",
+      "id": "enemy_forest_02",
+      "kind": "forest_critter",
+      "x": 14,
+      "z": 28
     }
   ]
 }

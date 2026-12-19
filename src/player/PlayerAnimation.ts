@@ -1,7 +1,8 @@
 import type { BodyState } from './PlayerMovement';
 
 /** Zustände der Figur. Entsprechen den Animationen aus GDD 3.1, ohne Kampf (Phase 4). */
-export type AnimState = 'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land' | 'attack';
+export type AnimState =
+  'idle' | 'walk' | 'run' | 'jump' | 'fall' | 'land' | 'attack' | 'roll';
 
 export const ANIM_STATES: readonly AnimState[] = [
   'idle',
@@ -11,6 +12,7 @@ export const ANIM_STATES: readonly AnimState[] = [
   'fall',
   'land',
   'attack',
+  'roll',
 ];
 
 /** Schwelle für Gehen (m/s), oberhalb davon gilt Rennen. */
@@ -39,6 +41,7 @@ export const CLIP_FOR_STATE: Record<AnimState, ClipChoice> = {
   fall: { clip: 'Jump_Loop', once: false, timeScale: 1 },
   land: { clip: 'Jump_Land', once: true, timeScale: 1 },
   attack: { clip: 'Sword_Attack', once: true, timeScale: 1 },
+  roll: { clip: 'Roll', once: true, timeScale: 1 },
 };
 
 /** Bestimmt den Animationszustand aus Körperdaten. Reine Funktion. */
