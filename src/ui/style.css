@@ -131,3 +131,93 @@ body {
   font-size: 14px;
   color: #fff;
 }
+
+/* Phase 5: Gespräch, Inventar, Questanzeige. */
+.panel {
+  position: fixed;
+  font-family: system-ui, sans-serif;
+  color: #fff;
+  background: rgba(20, 36, 52, 0.82);
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+  pointer-events: none;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.dialog {
+  left: 50%;
+  bottom: 84px;
+  transform: translateX(-50%);
+  width: min(640px, calc(100vw - 32px));
+  padding: 14px 18px;
+}
+
+.dialog-speaker {
+  font-weight: 700;
+  color: #ffd86b;
+  margin-bottom: 4px;
+}
+
+.dialog-text {
+  font-size: 1.05rem;
+  line-height: 1.4;
+}
+
+.dialog-hint {
+  margin-top: 8px;
+  font-size: 0.8rem;
+  opacity: 0.7;
+  text-align: right;
+}
+
+.quest-tracker {
+  top: 12px;
+  left: 16px;
+  max-width: 360px;
+  padding: 8px 12px;
+  font-size: 0.9rem;
+  white-space: pre-line;
+}
+
+.inventory {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 16px 18px;
+  pointer-events: auto;
+}
+
+.inventory-title {
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 110px);
+  gap: 6px;
+}
+
+.inventory-slot {
+  height: 56px;
+  padding: 6px;
+  box-sizing: border-box;
+  font-size: 0.8rem;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.inventory-slot.filled {
+  border-color: #ffd86b;
+  background: rgba(255, 216, 107, 0.15);
+}
+
+.inventory-hint {
+  margin-top: 10px;
+  font-size: 0.8rem;
+  opacity: 0.7;
+}

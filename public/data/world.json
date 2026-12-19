@@ -62,6 +62,72 @@
       "kind": "forest_critter",
       "x": 14,
       "z": 28
+    },
+    {
+      "type": "chest",
+      "id": "chest_beach_01",
+      "x": -7,
+      "z": 40,
+      "radius": 2.2,
+      "prompt": "Truhe öffnen",
+      "contents": {
+        "herztrank": 2
+      }
+    },
+    {
+      "type": "npc",
+      "id": "npc_sailor",
+      "name": "Ole, der Seemann",
+      "x": 3,
+      "z": 43,
+      "radius": 2.4,
+      "prompt": "Mit Ole sprechen",
+      "lines": {
+        "before": [
+          "Ole: Du bist neu hier? Der Wald hinter den Dünen ist voll von Kreaturen.",
+          "Ole: Wenn du mir hilfst, Bruder, bekommst du einen Herztrank. Versprochen."
+        ],
+        "during": [
+          "Ole: Zwei Kreaturen im Wald. Dann kommst du zurück und erzählst mir, wie es lief."
+        ],
+        "after": [
+          "Ole: Der Wald ist wieder ruhig. Hier, nimm den Trank. Du hast es dir verdient."
+        ]
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "herztrank",
+      "name": "Herztrank",
+      "stack": 5,
+      "heal": 2
+    }
+  ],
+  "quests": [
+    {
+      "id": "q_waldkreaturen",
+      "title": "Die Waldkreaturen",
+      "giver": "npc_sailor",
+      "steps": [
+        {
+          "type": "defeat",
+          "kind": "forest_critter",
+          "count": 2,
+          "text": "Besiege zwei Waldkreaturen im Wald"
+        },
+        {
+          "type": "talk",
+          "target": "npc_sailor",
+          "text": "Kehre zu Ole zurück"
+        }
+      ],
+      "reward": {
+        "items": {
+          "herztrank": 1
+        },
+        "flags": ["forest_cleared"]
+      }
     }
   ]
 }

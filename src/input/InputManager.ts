@@ -34,6 +34,8 @@ export class InputManager {
   private attackQueued = false;
   private lockQueued = false;
   private rollQueued = false;
+  private inventoryQueued = false;
+  private drinkQueued = false;
   private blockHeld = false;
   private lookX = 0;
   private lookY = 0;
@@ -107,6 +109,20 @@ export class InputManager {
     return pressed;
   }
 
+  /** Ob I seit dem letzten Aufruf gedrückt wurde (Inventar ein/aus). */
+  consumeInventory(): boolean {
+    const pressed = this.inventoryQueued;
+    this.inventoryQueued = false;
+    return pressed;
+  }
+
+  /** Ob F seit dem letzten Aufruf gedrückt wurde (Herztrank trinken). */
+  consumeDrink(): boolean {
+    const pressed = this.drinkQueued;
+    this.drinkQueued = false;
+    return pressed;
+  }
+
   /** Ob Strg seit dem letzten Aufruf gedrückt wurde (Ausweichrolle). */
   consumeRoll(): boolean {
     const pressed = this.rollQueued;
@@ -137,6 +153,8 @@ export class InputManager {
     this.attackQueued = false;
     this.lockQueued = false;
     this.rollQueued = false;
+    this.inventoryQueued = false;
+    this.drinkQueued = false;
     this.blockHeld = false;
     this.lookX = 0;
     this.lookY = 0;
@@ -155,6 +173,8 @@ export class InputManager {
     if (event.code === 'Space' && !event.repeat) this.jumpQueued = true;
     if (event.code === 'KeyE' && !event.repeat) this.interactQueued = true;
     if (event.code === 'KeyQ' && !event.repeat) this.lockQueued = true;
+    if (event.code === 'KeyI' && !event.repeat) this.inventoryQueued = true;
+    if (event.code === 'KeyF' && !event.repeat) this.drinkQueued = true;
     if (
       (event.code === 'ControlLeft' || event.code === 'ControlRight') &&
       !event.repeat

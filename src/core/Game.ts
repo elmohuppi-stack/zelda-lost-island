@@ -12,6 +12,12 @@ import {
   nearestIndex,
 } from '../combat/defense';
 import { lerpAngle } from '../player/PlayerMovement';
+import { Dialogue } from '../game/dialogue';
+import { Inventory, type ItemDef } from '../game/inventory';
+import { createChest, createNpcBody } from '../npc/props';
+import { QuestManager, type QuestResult } from '../quests/quests';
+import { DialogPanel, InventoryPanel, QuestTracker } from '../ui/panels';
+import type { ChestObject, NpcObject, NpcPhase, WorldObject } from '../world/worldData';
 import { figureOpacity } from '../player/figureFade';
 import { Player, PLAYER_MAX_HP } from '../player/Player';
 import type { Vec3 } from '../world/HeightField';
@@ -40,6 +46,10 @@ const HIT_STOP_SECONDS = 0.07;
 const LOCK_TURN_RATE = 6;
 /** Wie lange eine Interaktionsmeldung sichtbar bleibt (ms). */
 const MESSAGE_MS = 4000;
+/** Anzahl der Plätze im Inventar. */
+const INVENTORY_SLOTS = 16;
+/** Farbe der Greybox-NPCs. */
+const NPC_COLOR = 0x2f7fb8;
 
 export interface FrameStats {
   fps: number;
@@ -67,6 +77,21 @@ export class Game {
   private readonly enemies: Enemy[] = [];
   /** Anvisierter Gegner (Q), oder null. */
   private lock: Enemy | null = null;
+  /** Offenes Fenster, das die Welt anhält: Gespräch, Inventar oder keines. */
+  private modal: 'none' | 'dialog' | 'inventory' = 'none';
+  private dialogue: Dialogue | null = null;
+  /** Meldungen, die nach einem Gespräch erscheinen (z. B. Belohnung). */
+  private pendingMessages: string[] = [];
+  private readonly objectsById = new Map<string, WorldObject>();
+  private readonly chests = new Map<string, { lid: THREE.Object3D }>();
+  private readonly npcPhases = new Map<string, NpcPhase>();
+  private readonly inventory: Inventory;
+  private readonly itemDefs = new Map<string, ItemDef>();
+  private readonly quests: QuestManager;
+  private readonly dialogPanel: DialogPanel;
+  private readonly inventoryPanel: InventoryPanel;
+  private readonly questTracker: QuestTracker;
+  private inventoryKey = '';
   private hitStop = 0;
   private readonly heartsEl: HTMLElement;
   private readonly lockEl: HTMLElement;
@@ -140,6 +165,11 @@ export class Game {
     }
     this.world.populateVegetation();
     for (const obj of worldData.objects) {
+      this.objectsById.set(obj.id, obj);
+      if (obj.type === 'chest') this.addChest(obj);
+      if (obj.type === 'npc') this.addNpc(obj);
+    }
+    for (const obj of worldData.objects) {
       if (obj.type !== 'enemy') continue;
       const enemy = new Enemy(
         obj.id,
@@ -159,21 +189,21 @@ export class Game {
 
     this.thirdPerson = new ThirdPersonCamera(this.camera);
     this.interaction = new InteractionSystem(
-      worldData.objects.flatMap((obj): Interactable[] =>
-        obj.type === 'sign'
-          ? [
-              {
-                id: obj.id,
-                x: obj.x,
-                z: obj.z,
-                radius: obj.radius,
-                prompt: obj.prompt,
-                message: obj.message,
-              },
-            ]
-          : [],
-      ),
+      worldData.objects.flatMap((obj): Interactable[] => {
+        if (obj.type === 'sign' || obj.type === 'chest' || obj.type === 'npc') {
+          return [
+            { id: obj.id, x: obj.x, z: obj.z, radius: obj.radius, prompt: obj.prompt },
+          ];
+        }
+        return [];
+      }),
     );
+    for (const item of worldData.items) this.itemDefs.set(item.id, item);
+    this.inventory = new Inventory(this.itemDefs, INVENTORY_SLOTS);
+    this.quests = new QuestManager(worldData.quests);
+    this.dialogPanel = new DialogPanel();
+    this.inventoryPanel = new InventoryPanel(INVENTORY_SLOTS);
+    this.questTracker = new QuestTracker();
 
     this.input = new InputManager(this.renderer.domElement, {
       onLockChange: (locked) => {
@@ -301,22 +331,34 @@ export class Game {
     const wantsInteract = this.input.consumeInteract();
     const wantsAttack = this.input.consumeAttack();
     const wantsLock = this.input.consumeLock();
+    const wantsInventory = this.input.consumeInventory();
+    const wantsDrink = this.input.consumeDrink();
     const wantsRoll = this.input.consumeRoll();
     this.world.update(now / 1000);
     let alpha = 1;
     if (this.playing) {
       this.thirdPerson.applyLook(look.x, look.y);
-      if (wantsLock) this.toggleLock();
-      this.updateLock(frameDelta);
-      if (this.hitStop > 0) {
-        this.hitStop = Math.max(0, this.hitStop - frameDelta);
+      if (wantsInventory) this.toggleInventory();
+      if (this.modal === 'dialog') {
+        if (wantsInteract) this.advanceDialogue();
+        this.loop.reset();
+      } else if (this.modal === 'inventory') {
+        if (wantsDrink) this.drink();
+        this.loop.reset();
       } else {
-        alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
+        if (wantsLock) this.toggleLock();
+        this.updateLock(frameDelta);
+        if (this.hitStop > 0) {
+          this.hitStop = Math.max(0, this.hitStop - frameDelta);
+        } else {
+          alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
+        }
+        this.interaction.update(this.player.body.x, this.player.body.z);
+        if (wantsInteract) this.useInteraction();
+        if (wantsAttack) this.player.tryAttack();
+        if (wantsRoll) this.startRoll();
+        if (wantsDrink) this.drink();
       }
-      this.interaction.update(this.player.body.x, this.player.body.z);
-      if (wantsInteract) this.useInteraction();
-      if (wantsAttack) this.player.tryAttack();
-      if (wantsRoll) this.startRoll();
     } else {
       this.loop.reset();
     }
@@ -354,7 +396,15 @@ export class Game {
         const wasAlive = enemy.alive;
         enemy.hit(body.x, body.z);
         this.hitStop = HIT_STOP_SECONDS;
-        if (wasAlive && !enemy.alive) this.showMessage(`${enemy.label} besiegt.`);
+        if (wasAlive && !enemy.alive) {
+          const parts = [`${enemy.label} besiegt.`];
+          parts.push(
+            ...this.questMessages(
+              this.quests.handle({ type: 'defeat', kind: enemy.kind }),
+            ),
+          );
+          this.showMessage(parts.join(' '));
+        }
       }
     }
     const reach = ENEMY_TUNING.attackRange + 0.5;
@@ -375,20 +425,166 @@ export class Game {
   }
 
   private useInteraction(): void {
-    const message = this.interaction.use();
-    if (!message || !this.messageEl) return;
-    this.messageEl.textContent = message;
-    this.messageEl.hidden = false;
-    this.messageUntil = performance.now() + MESSAGE_MS;
+    const target = this.interaction.target;
+    const obj = target ? this.objectsById.get(target.id) : undefined;
+    if (!obj) return;
+    switch (obj.type) {
+      case 'sign':
+        this.showMessage(obj.message);
+        break;
+      case 'chest':
+        this.openChest(obj);
+        break;
+      case 'npc':
+        this.talk(obj);
+        break;
+      default:
+        break;
+    }
+  }
+
+  private addChest(obj: ChestObject): void {
+    const { group, lid } = createChest(this.world.toonGradient);
+    group.position.set(obj.x, this.world.surface.height(obj.x, obj.z), obj.z);
+    this.scene.add(group);
+    this.chests.set(obj.id, { lid });
+  }
+
+  private addNpc(obj: NpcObject): void {
+    const group = createNpcBody(this.world.toonGradient, NPC_COLOR);
+    group.position.set(obj.x, this.world.surface.height(obj.x, obj.z), obj.z);
+    this.scene.add(group);
+    this.npcPhases.set(obj.id, 'before');
+  }
+
+  /** Öffnet eine Truhe einmal und legt den Inhalt ins Inventar. */
+  private openChest(obj: ChestObject): void {
+    this.chests.get(obj.id)?.lid.rotation.set(-1.4, 0, 0);
+    const got: string[] = [];
+    for (const [id, count] of Object.entries(obj.contents)) {
+      const def = this.itemDefs.get(id);
+      const left = this.inventory.add(id, count);
+      const taken = count - left;
+      if (taken > 0) got.push(`${taken}× ${def?.name ?? id}`);
+      if (left > 0) got.push(`Tasche voll, ${left}× ${def?.name ?? id} bleibt liegen`);
+    }
+    this.interaction.remove(obj.id);
+    this.showMessage(
+      got.length > 0 ? `Truhe geöffnet: ${got.join(', ')}.` : 'Die Truhe ist leer.',
+    );
+  }
+
+  /** Spricht mit einem NPC. Die Zeilen hängen davon ab, wie weit die Quest ist. */
+  private talk(obj: NpcObject): void {
+    const result = this.quests.handle({ type: 'talk', target: obj.id });
+    const messages = this.questMessages(result);
+    const phase = result.started.length > 0 ? 'before' : this.quests.phaseFor(obj.id);
+    this.npcPhases.set(obj.id, phase);
+    this.pendingMessages = messages;
+    this.dialogue = new Dialogue(obj.name, obj.lines[phase]);
+    this.modal = 'dialog';
+    this.showDialogueLine();
+  }
+
+  private showDialogueLine(): void {
+    const d = this.dialogue;
+    if (!d) return;
+    const { current, total } = d.progress;
+    const hint = current < total ? 'E: weiter' : 'E: schließen';
+    this.dialogPanel.show(d.speaker, d.line, hint);
+  }
+
+  private advanceDialogue(): void {
+    if (!this.dialogue) return;
+    if (this.dialogue.advance()) {
+      this.showDialogueLine();
+      return;
+    }
+    this.dialogue = null;
+    this.modal = 'none';
+    this.dialogPanel.hide();
+    if (this.pendingMessages.length > 0) {
+      this.showMessage(this.pendingMessages.join(' '));
+      this.pendingMessages = [];
+    }
+  }
+
+  /** Belohnungen gutschreiben und die Meldungen dafür zurückgeben. */
+  private questMessages(result: QuestResult): string[] {
+    const out: string[] = [];
+    for (const done of result.completed) {
+      const rewards: string[] = [];
+      for (const [id, count] of Object.entries(done.reward.items)) {
+        const def = this.itemDefs.get(id);
+        const left = this.inventory.add(id, count);
+        if (count - left > 0) rewards.push(`${count - left}× ${def?.name ?? id}`);
+      }
+      const reward = rewards.length > 0 ? ` Belohnung: ${rewards.join(', ')}.` : '';
+      out.push(`Quest abgeschlossen: ${done.title}.${reward}`);
+    }
+    return out;
+  }
+
+  private toggleInventory(): void {
+    if (this.modal === 'inventory') {
+      this.modal = 'none';
+      this.inventoryPanel.root.hidden = true;
+    } else if (this.modal === 'none') {
+      this.modal = 'inventory';
+      this.inventoryPanel.root.hidden = false;
+      this.inventoryKey = '';
+    }
+  }
+
+  /** Trinkt den ersten Herztrank aus dem Inventar. */
+  private drink(): void {
+    const stack = this.inventory
+      .entries()
+      .find((s) => (this.itemDefs.get(s.id)?.heal ?? 0) > 0);
+    if (!stack) {
+      this.showMessage('Kein Herztrank im Inventar.');
+      return;
+    }
+    if (this.player.hp >= PLAYER_MAX_HP) {
+      this.showMessage('Du bist schon bei vollen Kräften.');
+      return;
+    }
+    const def = this.itemDefs.get(stack.id);
+    const heal = def?.heal ?? 0;
+    this.inventory.remove(stack.id, 1);
+    this.player.heal(heal);
+    this.showMessage(`${def?.name ?? stack.id}: +${heal} Herz.`);
+  }
+
+  /** Text der laufenden Quests für die Anzeige oben links. */
+  private questText(): string {
+    const lines: string[] = [];
+    for (const def of this.quests.quests) {
+      const state = this.quests.state(def.id);
+      const step = this.quests.currentStep(def.id);
+      if (!state || !step) continue;
+      const count = step.type === 'defeat' ? ` (${state.counter}/${step.count})` : '';
+      lines.push(`${def.title}: ${step.text}${count}`);
+    }
+    return lines.join('\n');
   }
 
   private updateHud(): void {
     this.heartsEl.hidden = !this.playing;
+    this.questTracker.set(this.playing ? this.questText() : '');
+    if (this.modal === 'inventory' && this.playing) {
+      const entries = this.inventory.entries();
+      const key = JSON.stringify(entries);
+      if (key !== this.inventoryKey) {
+        this.inventoryKey = key;
+        this.inventoryPanel.render(entries, (id) => this.itemDefs.get(id));
+      }
+    }
     const hp = this.player.hp;
     this.heartsEl.textContent = '♥'.repeat(hp) + '♡'.repeat(PLAYER_MAX_HP - hp);
     this.lockEl.hidden = !(this.playing && this.lock);
     if (this.lock) this.lockEl.textContent = `Ziel: ${this.lock.label}`;
-    const target = this.playing ? this.interaction.target : null;
+    const target = this.playing && this.modal === 'none' ? this.interaction.target : null;
     if (this.promptEl) {
       this.promptEl.hidden = !target;
       if (target) this.promptEl.textContent = `[E] ${target.prompt}`;

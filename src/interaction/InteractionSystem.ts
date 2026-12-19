@@ -7,18 +7,22 @@ export interface Interactable {
   radius: number;
   /** Text im Hinweis, z. B. "Schild lesen". */
   prompt: string;
-  /** Text, der nach der Interaktion angezeigt wird. */
-  message: string;
 }
 
 /**
  * Hält die Liste der Interaktionspunkte und ermittelt den nächsten erreichbaren.
- * Bleibt bewusst klein: Zustand (z. B. geöffnete Truhen) kommt mit Phase 5.
+ * Was beim Benutzen passiert, entscheidet der Aufrufer anhand der id.
  */
 export class InteractionSystem {
   private current: Interactable | null = null;
 
-  constructor(private readonly items: readonly Interactable[]) {}
+  constructor(private items: Interactable[]) {}
+
+  /** Entfernt einen Punkt, z. B. eine geöffnete Truhe. */
+  remove(id: string): void {
+    this.items = this.items.filter((item) => item.id !== id);
+    if (this.current?.id === id) this.current = null;
+  }
 
   /** Aktualisiert, welcher Punkt in Reichweite liegt. */
   update(x: number, z: number): void {
@@ -38,10 +42,5 @@ export class InteractionSystem {
 
   get target(): Interactable | null {
     return this.current;
-  }
-
-  /** Führt die Interaktion mit dem aktuellen Ziel aus und liefert den Nachrichtentext. */
-  use(): string | null {
-    return this.current ? this.current.message : null;
   }
 }

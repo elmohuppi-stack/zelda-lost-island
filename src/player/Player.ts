@@ -110,6 +110,11 @@ export class Player {
     return this.rollTime > 0;
   }
 
+  /** Heilt um `amount` Herzen, höchstens bis zum Maximum. */
+  heal(amount: number): void {
+    this.hp = Math.min(PLAYER_MAX_HP, this.hp + amount);
+  }
+
   /** Hebt oder senkt den Schild. */
   setBlocking(on: boolean): void {
     this.blocking = on;
