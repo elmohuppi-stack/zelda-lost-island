@@ -66,6 +66,20 @@ export class ColliderSet {
     return out;
   }
 
+  /**
+   * Höchste Oberkante eines Quaders, dessen Grundfläche höchstens r von (x, z) entfernt ist,
+   * oder -Infinity. Anders als `surfaceAt` zählt auch knapp daneben.
+   */
+  topNear(x: number, z: number, r: number): number {
+    let top = -Infinity;
+    for (const box of this.query(x, z, r)) {
+      const dx = Math.max(box.minX - x, 0, x - box.maxX);
+      const dz = Math.max(box.minZ - z, 0, z - box.maxZ);
+      if (dx * dx + dz * dz <= r * r && box.top > top) top = box.top;
+    }
+    return top;
+  }
+
   /** Höchste Oberkante unter dem Punkt (x, z), oder -Infinity, wenn keiner trifft. */
   surfaceAt(x: number, z: number): number {
     let top = -Infinity;

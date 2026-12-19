@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { ColliderSet } from '../collision/ColliderSet';
 import type { Vec3 } from '../world/HeightField';
 
 export interface ThirdPersonConfig {
@@ -11,6 +12,8 @@ export interface ThirdPersonConfig {
   damping: number;
   /** Mindestabstand der Kamera über dem Gelände. */
   clearance: number;
+  /** Abstand, den die Kamera von Wandflächen hält (Nahclip). */
+  wallRadius: number;
   /** Vertikale Mausachse umkehren. */
   invertY: boolean;
 }
@@ -22,14 +25,40 @@ export const DEFAULT_THIRD_PERSON: ThirdPersonConfig = {
   sensitivity: 0.0025,
   damping: 12,
   clearance: 0.4,
+  wallRadius: 0.35,
   invertY: false,
 };
 
 const COLLISION_STEPS = 20;
 
 /**
+ * Wie weit die Kamera vom Ziel aus auf dem Weg `offset` kommen darf (0..1, mindestens 0.05).
+ * Gelände und Quader (mit Radius `wallRadius` um die Kamera) zählen als Hindernis.
+ * Abgetastet in festen Schritten, also kein Durchschlüpfen durch dünne Wände.
+ */
+export function cameraFraction(
+  target: Vec3,
+  offset: Vec3,
+  groundHeight: (x: number, z: number) => number,
+  clearance: number,
+  colliders: ColliderSet | null,
+  wallRadius: number,
+): number {
+  for (let k = 1; k <= COLLISION_STEPS; k++) {
+    const t = k / COLLISION_STEPS;
+    const px = target.x + offset.x * t;
+    const py = target.y + offset.y * t;
+    const pz = target.z + offset.z * t;
+    let floor = groundHeight(px, pz);
+    if (colliders) floor = Math.max(floor, colliders.topNear(px, pz, wallRadius));
+    if (py < floor + clearance) return Math.max(0.05, (k - 1) / COLLISION_STEPS);
+  }
+  return 1;
+}
+
+/**
  * Kamera hinter der Figur. Yaw 0 steht hinter der Figur bei +Z und blickt nach -Z.
- * Kollision: Die Kamera rückt näher, wenn das Gelände dazwischen liegt.
+ * Kollision: Die Kamera rückt näher, wenn Gelände oder ein Quader dazwischen liegt.
  */
 export class ThirdPersonCamera {
   yaw = 0;
@@ -53,30 +82,32 @@ export class ThirdPersonCamera {
     );
   }
 
-  update(target: Vec3, dt: number, groundHeight: (x: number, z: number) => number): void {
-    const { distance, damping, clearance } = this.config;
+  update(
+    target: Vec3,
+    dt: number,
+    groundHeight: (x: number, z: number) => number,
+    colliders: ColliderSet | null = null,
+  ): void {
+    const { distance, damping, clearance, wallRadius } = this.config;
     const horizontal = Math.cos(this.pitch) * distance;
     const vertical = Math.sin(this.pitch) * distance;
-    const offsetX = Math.sin(this.yaw) * horizontal;
-    const offsetY = vertical;
-    const offsetZ = Math.cos(this.yaw) * horizontal;
+    const offset: Vec3 = {
+      x: Math.sin(this.yaw) * horizontal,
+      y: vertical,
+      z: Math.cos(this.yaw) * horizontal,
+    };
 
-    // Vom Ziel aus Richtung Kamera prüfen, bis zum ersten Hindernis.
-    let fraction = 1;
-    for (let k = 1; k <= COLLISION_STEPS; k++) {
-      const t = k / COLLISION_STEPS;
-      const px = target.x + offsetX * t;
-      const py = target.y + offsetY * t;
-      const pz = target.z + offsetZ * t;
-      if (py < groundHeight(px, pz) + clearance) {
-        fraction = Math.max(0.05, (k - 1) / COLLISION_STEPS);
-        break;
-      }
-    }
-
-    const desiredX = target.x + offsetX * fraction;
-    const desiredY = target.y + offsetY * fraction;
-    const desiredZ = target.z + offsetZ * fraction;
+    const fraction = cameraFraction(
+      target,
+      offset,
+      groundHeight,
+      clearance,
+      colliders,
+      wallRadius,
+    );
+    const desiredX = target.x + offset.x * fraction;
+    const desiredY = target.y + offset.y * fraction;
+    const desiredZ = target.z + offset.z * fraction;
 
     if (!this.initialized) {
       this.position.set(desiredX, desiredY, desiredZ);

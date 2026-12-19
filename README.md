@@ -4,7 +4,7 @@ Ein stilisiertes 3D-Action-Adventure im Browser (Arbeitstitel) – du strandest 
 
 > **Leitsatz:** Eine kleine Insel voller Abenteuer, Geheimnisse und Überraschungen.
 
-**Status:** Phase 2 (Spielgefühl) größtenteils umgesetzt: Kollision mit Blöcken, Stufen bis 0,4 m, Coyote-Time, Sprungpuffer, verkürzter Sprung, Ausdauer, Animationszustände, Interaktion mit E. Offen für Phase 2: die Figurmodelle (Asset-Entscheidung E4, aktuell Platzhalter) und Gate A mit Testern. Das Gelände entsteht vorerst zur Laufzeit aus einem Seed, die PNG-Heightmap kommt in Phase 3.
+**Status:** Phase 2 (Spielgefühl) größtenteils umgesetzt: Kollision mit Blöcken, Stufen bis 0,4 m, Coyote-Time, Sprungpuffer, verkürzter Sprung, Ausdauer, Animationszustände, Interaktion mit E, Kamera-Wandkollision, Figur (Quaternius, CC0) mit UAL1-Animationen. Offen für Phase 2: Gate A mit 3–5 externen Testern. Das Gelände entsteht vorerst zur Laufzeit aus einem Seed, die PNG-Heightmap kommt in Phase 3.
 
 ## Eckdaten
 

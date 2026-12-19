@@ -179,6 +179,7 @@ export class Game {
       { x: rendered.x, y: rendered.y + LOOK_HEIGHT, z: rendered.z },
       Math.min(frameDelta, MAX_FRAME_DELTA),
       (x, z) => this.world.surface.height(x, z),
+      this.world.colliders,
     );
 
     this.updateHud();
