@@ -5,6 +5,8 @@ import { InteractionSystem, type Interactable } from '../interaction/Interaction
 import type { CharacterAssets } from '../player/characterAssets';
 import { figureOpacity } from '../player/figureFade';
 import { Player } from '../player/Player';
+import type { Vec3 } from '../world/HeightField';
+import { SHADOW_HALF_EXTENT, sunPositionFor } from '../world/lighting';
 import { createSky } from '../world/sky';
 import type { WorldData } from '../world/worldData';
 import { World } from '../world/World';
@@ -48,6 +50,7 @@ export class Game {
 
   private readonly input: InputManager;
   private readonly interaction: InteractionSystem;
+  private readonly sun: THREE.DirectionalLight;
   private readonly loop = new FixedStepLoop(SIM_STEP, MAX_FRAME_DELTA);
   private readonly fpsSamples: number[] = [];
   private readonly menu: HTMLElement | null;
@@ -89,9 +92,25 @@ export class Game {
     );
 
     this.scene.add(new THREE.HemisphereLight(0xbfe6ff, 0x6b8f3a, 0.9));
+    // Eine Sonne mit Schatten. Ihr Schattenbereich wandert mit dem Spieler (BAU.md Phase 3.6).
     const sun = new THREE.DirectionalLight(0xfff4e0, 2);
-    sun.position.set(60, 120, 40);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0008;
+    sun.shadow.normalBias = 0.04;
+    const shadowCam = sun.shadow.camera;
+    shadowCam.left = -SHADOW_HALF_EXTENT;
+    shadowCam.right = SHADOW_HALF_EXTENT;
+    shadowCam.top = SHADOW_HALF_EXTENT;
+    shadowCam.bottom = -SHADOW_HALF_EXTENT;
+    shadowCam.near = 1;
+    shadowCam.far = 320;
+    shadowCam.updateProjectionMatrix();
+    this.scene.add(sun.target);
     this.scene.add(sun);
+    this.sun = sun;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     this.world = new World(worldData.island);
     this.scene.add(this.world.group);
@@ -149,6 +168,14 @@ export class Game {
     requestAnimationFrame(this.tick);
   }
 
+  /** Hält den Schattenbereich um den Spieler, die Sonnenrichtung bleibt fest. */
+  private followSun(target: Vec3): void {
+    this.sun.target.position.set(target.x, target.y, target.z);
+    this.sun.target.updateMatrixWorld();
+    const p = sunPositionFor(target);
+    this.sun.position.set(p.x, p.y, p.z);
+  }
+
   /** Sim-Logik. Läuft in festen Schritten von SIM_STEP. */
   private simulate(dt: number): void {
     this.player.beginStep();
@@ -190,6 +217,7 @@ export class Game {
       this.world.colliders,
     );
     this.player.setOpacity(figureOpacity(this.thirdPerson.cameraDistance));
+    this.followSun(rendered);
 
     this.updateHud();
     this.renderer.render(this.scene, this.camera);

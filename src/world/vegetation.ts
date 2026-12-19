@@ -136,6 +136,8 @@ function instanced(
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.computeBoundingSphere();
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
   return mesh;
 }
 

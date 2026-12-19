@@ -4,7 +4,7 @@ Ein stilisiertes 3D-Action-Adventure im Browser (Arbeitstitel) – du strandest 
 
 > **Leitsatz:** Eine kleine Insel voller Abenteuer, Geheimnisse und Überraschungen.
 
-**Status:** Phase 2 (Spielgefühl) größtenteils umgesetzt: Kollision mit Blöcken, Stufen bis 0,4 m, Coyote-Time, Sprungpuffer, verkürzter Sprung, Ausdauer, Animationszustände, Interaktion mit E, Kamera-Wandkollision, Nahclip-Ausblendung der Figur, Figur (Quaternius, CC0) mit UAL1-Animationen. Offen für Phase 2: Gate A mit 3–5 externen Testern. Das Gelände entsteht vorerst zur Laufzeit aus einem Seed, die PNG-Heightmap kommt in Phase 3.
+**Status:** Phase 2 (Spielgefühl) größtenteils umgesetzt: Kollision mit Blöcken, Stufen bis 0,4 m, Coyote-Time, Sprungpuffer, verkürzter Sprung, Ausdauer, Animationszustände, Interaktion mit E, Kamera-Wandkollision, Nahclip-Ausblendung der Figur, Figur (Quaternius, CC0) mit UAL1-Animationen. Offen für Phase 2: Gate A mit 3–5 externen Testern. **Phase 3 (Welt-Slice) in Arbeit:** Himmelsverlauf, Toon-Licht, Wasser mit Küstenschaum, Vegetation (rund 1.800 Bäume, 4.000 Büsche), Schatten, Gelände-Körnung und der `world.json`-Loader sind drin. Das Gelände entsteht weiterhin prozedural aus dem Seed in `world.json`; die PNG-Heightmap und echte Splatmap fehlen noch. Messungen: [docs/PERF.md](docs/PERF.md).
 
 ## Eckdaten
 
@@ -45,8 +45,8 @@ Die Entscheidungen E1–E7 (Spielzeit 1–1,5 h, Insel ~700 m, Zelda-Fortschritt
 |---|---|---|
 | 0 | Setup & Pipeline | |
 | 1 | Greybox-Bewegung ✅ | |
-| 2 | Spielgefühl (Platzhalter-Figur) | **A** |
-| 3 | Welt-Slice | **B** |
+| 2 | Spielgefühl (Figur eingebaut) | **A** |
+| 3 | Welt-Slice (in Arbeit) | **B** |
 | 4 | Kampf & Gegner | |
 | 5 | Systeme (Inventar, Quests, HUD) | |
 | 6 | Mission, Save & Menüs → **MVP** | **C** |

@@ -50,6 +50,12 @@ export class Player {
     this.rendered = { ...this.prev };
 
     this.object.add(character.model);
+    character.model.traverse((obj) => {
+      if ((obj as THREE.Mesh).isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+      }
+    });
     this.mixer = new THREE.AnimationMixer(character.model);
     this.actions = this.createActions(character.clips);
   }
