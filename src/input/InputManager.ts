@@ -31,6 +31,7 @@ export class InputManager {
   private readonly keys = new Set<string>();
   private jumpQueued = false;
   private interactQueued = false;
+  private attackQueued = false;
   private lookX = 0;
   private lookY = 0;
   locked = false;
@@ -45,6 +46,7 @@ export class InputManager {
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.reset);
     window.addEventListener('mousemove', this.onMouseMove);
+    window.addEventListener('mousedown', this.onMouseDown);
     window.addEventListener('contextmenu', this.onContextMenu);
     document.addEventListener('pointerlockchange', this.onPointerLockChange);
   }
@@ -76,6 +78,13 @@ export class InputManager {
     return pressed;
   }
 
+  /** Ob der Schlag (linke Maustaste, nur mit Mauszeiger) seit dem letzten Aufruf kam. */
+  consumeAttack(): boolean {
+    const pressed = this.attackQueued;
+    this.attackQueued = false;
+    return pressed;
+  }
+
   /** Blickbewegung seit dem letzten Aufruf (in Pixeln). */
   consumeLook(): { x: number; y: number } {
     const look = { x: this.lookX, y: this.lookY };
@@ -89,6 +98,7 @@ export class InputManager {
     this.keys.clear();
     this.jumpQueued = false;
     this.interactQueued = false;
+    this.attackQueued = false;
     this.lookX = 0;
     this.lookY = 0;
   };
@@ -116,6 +126,10 @@ export class InputManager {
     if (!this.locked) return;
     this.lookX += event.movementX;
     this.lookY += event.movementY;
+  };
+
+  private readonly onMouseDown = (event: MouseEvent): void => {
+    if (event.button === 0 && this.locked) this.attackQueued = true;
   };
 
   private readonly onContextMenu = (event: Event): void => {

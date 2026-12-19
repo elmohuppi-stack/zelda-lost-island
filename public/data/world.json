@@ -1,6 +1,10 @@
 {
   "version": 1,
-  "island": { "size": 400, "res": 401, "seed": 1337 },
+  "island": {
+    "size": 400,
+    "res": 401,
+    "seed": 1337
+  },
   "objects": [
     {
       "type": "block",
@@ -37,6 +41,13 @@
       "radius": 2.2,
       "prompt": "Schild lesen",
       "message": "Ein verwitterter Stein: „Hier ruht, was einst die Insel trug.“"
+    },
+    {
+      "type": "enemy",
+      "id": "enemy_forest_01",
+      "kind": "forest_critter",
+      "x": -10,
+      "z": 30
     }
   ]
 }

@@ -1,5 +1,12 @@
 import * as THREE from 'three';
 import type { ColliderSet } from '../collision/ColliderSet';
+import {
+  createSwing,
+  inStrikeArc,
+  startSwing,
+  stepSwing,
+  type Swing,
+} from '../combat/swing';
 import type { Ground, Vec3 } from '../world/HeightField';
 import type { CharacterAssets } from './characterAssets';
 import {
@@ -18,6 +25,10 @@ import {
 
 /** Überblendzeit zwischen zwei Clips (s). */
 const FADE_SECONDS = 0.2;
+/** Herzen (Lebenspunkte) und Unverwundbarkeit nach einem Treffer (s). */
+export const PLAYER_MAX_HP = 6;
+const INVULNERABLE_TIME = 1;
+const HIT_KNOCKBACK = 1.2;
 
 /**
  * Die Spielfigur: Zustand (Simulation) und animiertes Modell (Darstellung).
@@ -34,6 +45,14 @@ export class Player {
   private readonly actions: Record<AnimState, THREE.AnimationAction>;
   private current: AnimState | null = null;
   private opacity = 1;
+  /** Schwertschlag des Spielers. */
+  readonly swing: Swing = createSwing();
+  /** Lebenspunkte und verbleibende Unverwundbarkeit. */
+  hp = PLAYER_MAX_HP;
+  private invulnerable = 0;
+  private readonly spawnX: number;
+  private readonly spawnZ: number;
+  private readonly attackDuration: number;
   private readonly baseMaterial = new Map<
     THREE.Material,
     { transparent: boolean; opacity: number; depthWrite: boolean }
@@ -45,6 +64,8 @@ export class Player {
     spawnZ: number,
     character: CharacterAssets,
   ) {
+    this.spawnX = spawnX;
+    this.spawnZ = spawnZ;
     this.body = createBody(spawnX, spawnZ, ground);
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
     this.rendered = { ...this.prev };
@@ -58,6 +79,53 @@ export class Player {
     });
     this.mixer = new THREE.AnimationMixer(character.model);
     this.actions = this.createActions(character.clips);
+    this.attackDuration = this.actions.attack.getClip().duration;
+  }
+
+  /** Startet einen Schlag, falls keiner läuft. Gibt zurück, ob er begonnen hat. */
+  tryAttack(): boolean {
+    return startSwing(this.swing, this.attackDuration);
+  }
+
+  /** Schreitet den Schlag voran. Gibt zurück, ob das Trefferfenster gerade offen ist. */
+  updateSwing(dt: number): boolean {
+    if (this.invulnerable > 0) this.invulnerable = Math.max(0, this.invulnerable - dt);
+    return stepSwing(this.swing, dt);
+  }
+
+  /** Trifft ein Ziel an (x, z) mit dem laufenden Schlag? Ein Ziel nur einmal pro Schlag. */
+  strikes(id: string, x: number, z: number): boolean {
+    if (!this.swing.running || this.swing.hit.has(id)) return false;
+    if (!inStrikeArc(this.body.x, this.body.z, this.body.yaw, x, z)) return false;
+    this.swing.hit.add(id);
+    return true;
+  }
+
+  /**
+   * Schaden durch einen Gegner an (fx, fz). Rückstoß weg von dort. Bei 0 Herzen
+   * wird die Figur am Spawn neu gesetzt. Gibt zurück, was passiert ist.
+   */
+  takeDamage(amount: number, fx: number, fz: number): 'ignored' | 'hit' | 'died' {
+    if (this.invulnerable > 0 || this.hp <= 0) return 'ignored';
+    this.hp = Math.max(0, this.hp - amount);
+    this.invulnerable = INVULNERABLE_TIME;
+    if (this.hp === 0) {
+      this.respawn();
+      return 'died';
+    }
+    const d = Math.max(Math.hypot(this.body.x - fx, this.body.z - fz), 1e-6);
+    this.body.x += ((this.body.x - fx) / d) * HIT_KNOCKBACK;
+    this.body.z += ((this.body.z - fz) / d) * HIT_KNOCKBACK;
+    return 'hit';
+  }
+
+  private respawn(): void {
+    this.hp = PLAYER_MAX_HP;
+    this.body.x = this.spawnX;
+    this.body.z = this.spawnZ;
+    this.body.vx = 0;
+    this.body.vz = 0;
+    this.swing.running = false;
   }
 
   private createActions(
@@ -106,7 +174,7 @@ export class Player {
     this.object.position.set(this.rendered.x, this.rendered.y, this.rendered.z);
     this.object.rotation.y = b.yaw;
 
-    this.playState(selectAnimState(b));
+    this.playState(this.swing.running ? 'attack' : selectAnimState(b));
     this.mixer.update(frameDt);
 
     return this.rendered;

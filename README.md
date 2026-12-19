@@ -6,6 +6,8 @@ Ein stilisiertes 3D-Action-Adventure im Browser (Arbeitstitel) – du strandest 
 
 **Status:** Phase 2 (Spielgefühl) größtenteils umgesetzt: Kollision mit Blöcken, Stufen bis 0,4 m, Coyote-Time, Sprungpuffer, verkürzter Sprung, Ausdauer, Animationszustände, Interaktion mit E, Kamera-Wandkollision, Nahclip-Ausblendung der Figur, Figur (Quaternius, CC0) mit UAL1-Animationen. Offen für Phase 2: Gate A mit 3–5 externen Testern. **Phase 3 (Welt-Slice) in Arbeit:** Himmelsverlauf, Toon-Licht, Wasser mit Küstenschaum, Vegetation (rund 1.800 Bäume, 4.000 Büsche), Schatten, Gelände-Körnung und der `world.json`-Loader sind drin. Das Gelände entsteht weiterhin prozedural aus dem Seed in `world.json`; die PNG-Heightmap und echte Splatmap fehlen noch. Messungen: [docs/PERF.md](docs/PERF.md).
 
+**Phase 4 (Kampf) begonnen:** Schwertschlag mit Trefferfenster (linke Maustaste), erster Greybox-Gegner mit Zustandsmaschine (Idle, Verfolgen, Angriff, Betäubung, Tod und Respawn), Herzen und Tod am Strand. Die Kampfregeln sind rein logisch getestet; das Zusammenspiel mit Maus und Pointer Lock ist noch nicht im Spiel geprüft.
+
 ## Eckdaten
 
 | | |
@@ -47,7 +49,7 @@ Die Entscheidungen E1–E7 (Spielzeit 1–1,5 h, Insel ~700 m, Zelda-Fortschritt
 | 1 | Greybox-Bewegung ✅ | |
 | 2 | Spielgefühl (Figur eingebaut) | **A** |
 | 3 | Welt-Slice (in Arbeit) | **B** |
-| 4 | Kampf & Gegner | |
+| 4 | Kampf & Gegner (in Arbeit) | |
 | 5 | Systeme (Inventar, Quests, HUD) | |
 | 6 | Mission, Save & Menüs → **MVP** | **C** |
 | 7 | Weltausbau | |

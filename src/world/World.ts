@@ -22,7 +22,7 @@ export class World {
   readonly colliders = new ColliderSet();
   readonly group = new THREE.Group();
   readonly surface: Ground;
-  private readonly toonGradient: THREE.DataTexture;
+  readonly toonGradient: THREE.DataTexture;
   private readonly setWaterTime: (seconds: number) => void;
   private setVegetationTime: (seconds: number) => void = () => {};
   private readonly island: IslandData;

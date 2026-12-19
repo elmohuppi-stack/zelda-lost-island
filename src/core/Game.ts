@@ -3,8 +3,10 @@ import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { InputManager } from '../input/InputManager';
 import { InteractionSystem, type Interactable } from '../interaction/InteractionSystem';
 import type { CharacterAssets } from '../player/characterAssets';
+import { Enemy } from '../enemy/Enemy';
+import { ENEMY_TUNING } from '../enemy/brain';
 import { figureOpacity } from '../player/figureFade';
-import { Player } from '../player/Player';
+import { Player, PLAYER_MAX_HP } from '../player/Player';
 import type { Vec3 } from '../world/HeightField';
 import { SHADOW_HALF_EXTENT, sunPositionFor } from '../world/lighting';
 import { createSky } from '../world/sky';
@@ -51,6 +53,7 @@ export class Game {
   private readonly input: InputManager;
   private readonly interaction: InteractionSystem;
   private readonly sun: THREE.DirectionalLight;
+  private readonly enemies: Enemy[] = [];
   private readonly loop = new FixedStepLoop(SIM_STEP, MAX_FRAME_DELTA);
   private readonly fpsSamples: number[] = [];
   private readonly menu: HTMLElement | null;
@@ -120,6 +123,19 @@ export class Game {
       }
     }
     this.world.populateVegetation();
+    for (const obj of worldData.objects) {
+      if (obj.type !== 'enemy') continue;
+      const enemy = new Enemy(
+        obj.id,
+        obj.x,
+        obj.z,
+        this.world.surface,
+        this.world.colliders,
+        this.world.toonGradient,
+      );
+      this.enemies.push(enemy);
+      this.scene.add(enemy.object);
+    }
 
     this.player = new Player(this.world.surface, 0, 40, character);
     this.scene.add(this.player.object);
@@ -186,6 +202,7 @@ export class Game {
       dt,
       this.world.colliders,
     );
+    this.updateCombat(dt);
   }
 
   private readonly tick = (now: number): void => {
@@ -198,6 +215,7 @@ export class Game {
 
     const look = this.input.consumeLook();
     const wantsInteract = this.input.consumeInteract();
+    const wantsAttack = this.input.consumeAttack();
     this.world.update(now / 1000);
     let alpha = 1;
     if (this.playing) {
@@ -205,6 +223,7 @@ export class Game {
       alpha = this.loop.advance(frameDelta, (dt) => this.simulate(dt));
       this.interaction.update(this.player.body.x, this.player.body.z);
       if (wantsInteract) this.useInteraction();
+      if (wantsAttack) this.player.tryAttack();
     } else {
       this.loop.reset();
     }
@@ -228,6 +247,32 @@ export class Game {
       extra: this.describePlayer(),
     });
   };
+
+  /** Ein Schritt der Kampf-Logik: Treffer des Schlags, dann Gegner-Angriffe. */
+  private updateCombat(dt: number): void {
+    const body = this.player.body;
+    const swinging = this.player.updateSwing(dt);
+    for (const enemy of this.enemies) {
+      if (swinging && enemy.alive && this.player.strikes(enemy.id, enemy.x, enemy.z)) {
+        enemy.hit(body.x, body.z);
+      }
+    }
+    const reach = ENEMY_TUNING.attackRange + 0.5;
+    for (const enemy of this.enemies) {
+      if (!enemy.update(dt, body.x, body.z)) continue;
+      if (Math.hypot(body.x - enemy.x, body.z - enemy.z) > reach) continue;
+      if (this.player.takeDamage(1, enemy.x, enemy.z) === 'died') {
+        this.showMessage('Du bist gestorben. Du erwachst am Strand.');
+      }
+    }
+  }
+
+  private showMessage(text: string): void {
+    if (!this.messageEl) return;
+    this.messageEl.textContent = text;
+    this.messageEl.hidden = false;
+    this.messageUntil = performance.now() + MESSAGE_MS;
+  }
 
   private useInteraction(): void {
     const message = this.interaction.use();
@@ -260,6 +305,8 @@ export class Game {
       `Tempo: ${speed.toFixed(1)} m/s  Boden: ${b.grounded ? 'ja' : 'nein'}${b.steep ? ' (steil)' : ''}`,
       `Ausdauer: ${(b.stamina * 100).toFixed(0)} %  Coyote: ${b.coyote.toFixed(2)}`,
       `Kamera: yaw ${this.thirdPerson.yaw.toFixed(2)}  pitch ${this.thirdPerson.pitch.toFixed(2)}`,
+      `HP: ${this.player.hp}/${PLAYER_MAX_HP}  Schlag: ${this.player.swing.running ? 'läuft' : 'bereit'}`,
+      `Gegner: ${this.enemies.filter((e) => e.alive).length}/${this.enemies.length}`,
     ];
   }
 

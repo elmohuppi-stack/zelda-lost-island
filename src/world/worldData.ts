@@ -32,7 +32,15 @@ export interface SignObject {
   message: string;
 }
 
-export type WorldObject = BlockObject | SignObject;
+export interface EnemyObject {
+  type: 'enemy';
+  id: string;
+  kind: 'forest_critter';
+  x: number;
+  z: number;
+}
+
+export type WorldObject = BlockObject | SignObject | EnemyObject;
 
 export interface WorldData {
   version: 1;
@@ -122,6 +130,17 @@ function parseObject(input: unknown, index: number): WorldObject {
         radius: number(obj, 'radius', at, { exclusiveMin: 0 }),
         prompt: text(obj, 'prompt', at),
         message: text(obj, 'message', at),
+      };
+    case 'enemy':
+      if (obj.kind !== 'forest_critter') {
+        throw new DataError(`${at}.kind`, `unbekannt: ${String(obj.kind)}`);
+      }
+      return {
+        type: 'enemy',
+        id,
+        kind: 'forest_critter',
+        x: number(obj, 'x', at),
+        z: number(obj, 'z', at),
       };
     default:
       throw new DataError(`${at}.type`, `unbekannt: ${String(obj.type)}`);
