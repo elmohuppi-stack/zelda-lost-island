@@ -106,6 +106,7 @@ export class Game {
     this.world = new World();
     this.scene.add(this.world.group);
     this.placeTestBlocks();
+    this.world.populateVegetation();
 
     this.player = new Player(this.world.surface, 0, 40, character);
     this.scene.add(this.player.object);

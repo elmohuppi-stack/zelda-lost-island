@@ -4,6 +4,7 @@ import { HeightField, type Ground, type Vec3 } from './HeightField';
 import { generateIsland } from './generateIsland';
 import { buildTerrainGeometry } from './Terrain';
 import { createToonGradient } from './toon';
+import { createVegetation } from './vegetation';
 import { createWater } from './water';
 
 /** Kantenlänge des Testgeländes in Metern (Greybox, Ziel ist später ~700 m). */
@@ -26,10 +27,28 @@ export class World {
   readonly surface: Ground;
   private readonly toonGradient: THREE.DataTexture;
   private readonly setWaterTime: (seconds: number) => void;
+  private setVegetationTime: (seconds: number) => void = () => {};
 
-  /** Zeit für Wellen und Schaum, in Sekunden. */
+  /** Zeit für Wasser, Schaum und Wind, in Sekunden. */
   update(seconds: number): void {
     this.setWaterTime(seconds);
+    this.setVegetationTime(seconds);
+  }
+
+  /**
+   * Pflanzen setzen und Baumstämme als Hindernisse eintragen. Nach den festen Blöcken
+   * aufrufen, damit Pflanzen nicht in Felsen wachsen.
+   */
+  populateVegetation(): void {
+    const vegetation = createVegetation(
+      this.field,
+      this.colliders,
+      this.toonGradient,
+      WORLD_SEED,
+    );
+    for (const trunk of vegetation.trunks) this.colliders.add(trunk);
+    this.group.add(vegetation.group);
+    this.setVegetationTime = vegetation.setTime;
   }
 
   constructor() {
