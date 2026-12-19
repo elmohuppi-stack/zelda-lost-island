@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "island": { "size": 400, "res": 401, "seed": 1337 },
+  "objects": [
+    {
+      "type": "block",
+      "id": "block_step_01",
+      "x": -3,
+      "z": 34,
+      "sizeX": 1.6,
+      "sizeZ": 1.6,
+      "heightAbove": 0.3
+    },
+    {
+      "type": "block",
+      "id": "block_wall_01",
+      "x": 3.5,
+      "z": 36,
+      "sizeX": 0.6,
+      "sizeZ": 4,
+      "heightAbove": 2.2
+    },
+    {
+      "type": "block",
+      "id": "block_rock_sign_01",
+      "x": -4,
+      "z": 44,
+      "sizeX": 1.6,
+      "sizeZ": 1.6,
+      "heightAbove": 1.2
+    },
+    {
+      "type": "sign",
+      "id": "sign_start",
+      "x": -4,
+      "z": 44,
+      "radius": 2.2,
+      "prompt": "Schild lesen",
+      "message": "Ein verwitterter Stein: „Hier ruht, was einst die Insel trug.“"
+    }
+  ]
+}

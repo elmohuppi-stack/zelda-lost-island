@@ -6,6 +6,7 @@ import type { CharacterAssets } from '../player/characterAssets';
 import { figureOpacity } from '../player/figureFade';
 import { Player } from '../player/Player';
 import { createSky } from '../world/sky';
+import type { WorldData } from '../world/worldData';
 import { World } from '../world/World';
 import { FixedStepLoop } from './GameLoop';
 
@@ -31,18 +32,6 @@ export interface FrameStats {
   /** Zusätzliche Zeilen für das Debug-Overlay. */
   extra: string[];
 }
-
-/** Testpunkte in Spawn-Nähe: ein Sprungblock, eine Mauer und ein Schild mit Text. */
-const INTERACTABLES: Interactable[] = [
-  {
-    id: 'sign_start',
-    x: -4,
-    z: 44,
-    radius: 2.2,
-    prompt: 'Schild lesen',
-    message: 'Ein verwitterter Stein: „Hier ruht, was einst die Insel trug.“',
-  },
-];
 
 /**
  * Hauptklasse: Renderer, Szene, Spiel-Zustand und Game Loop.
@@ -79,6 +68,7 @@ export class Game {
       message: HTMLElement | null;
     },
     character: CharacterAssets,
+    worldData: WorldData,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
@@ -103,16 +93,35 @@ export class Game {
     sun.position.set(60, 120, 40);
     this.scene.add(sun);
 
-    this.world = new World();
+    this.world = new World(worldData.island);
     this.scene.add(this.world.group);
-    this.placeTestBlocks();
+    for (const obj of worldData.objects) {
+      if (obj.type === 'block') {
+        this.world.addBlock(obj.x, obj.z, obj.sizeX, obj.sizeZ, obj.heightAbove);
+      }
+    }
     this.world.populateVegetation();
 
     this.player = new Player(this.world.surface, 0, 40, character);
     this.scene.add(this.player.object);
 
     this.thirdPerson = new ThirdPersonCamera(this.camera);
-    this.interaction = new InteractionSystem(INTERACTABLES);
+    this.interaction = new InteractionSystem(
+      worldData.objects.flatMap((obj): Interactable[] =>
+        obj.type === 'sign'
+          ? [
+              {
+                id: obj.id,
+                x: obj.x,
+                z: obj.z,
+                radius: obj.radius,
+                prompt: obj.prompt,
+                message: obj.message,
+              },
+            ]
+          : [],
+      ),
+    );
 
     this.input = new InputManager(this.renderer.domElement, {
       onLockChange: (locked) => {
@@ -138,13 +147,6 @@ export class Game {
     this.running = true;
     this.lastTime = performance.now();
     requestAnimationFrame(this.tick);
-  }
-
-  /** Steine zum Ausprobieren: Stufe, Mauer und Schild-Fels. */
-  private placeTestBlocks(): void {
-    this.world.addBlock(-3, 34, 1.6, 1.6, 0.3); // Stufe, begehbar
-    this.world.addBlock(3.5, 36, 0.6, 4, 2.2); // Mauer, blockiert
-    this.world.addBlock(-4, 44, 1.6, 1.6, 1.2); // Fels mit Schild
   }
 
   /** Sim-Logik. Läuft in festen Schritten von SIM_STEP. */

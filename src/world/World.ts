@@ -4,14 +4,10 @@ import { HeightField, type Ground, type Vec3 } from './HeightField';
 import { generateIsland } from './generateIsland';
 import { buildTerrainGeometry } from './Terrain';
 import { createToonGradient } from './toon';
+import type { IslandData } from './worldData';
 import { createVegetation } from './vegetation';
 import { createWater } from './water';
 
-/** Kantenlänge des Testgeländes in Metern (Greybox, Ziel ist später ~700 m). */
-export const WORLD_SIZE = 400;
-/** Stützpunkte pro Seite, 1 m Abstand. */
-export const WORLD_RES = 401;
-export const WORLD_SEED = 1337;
 export const WATER_LEVEL = 0;
 
 const COLOR_STONE = 0x9a9488;
@@ -28,6 +24,7 @@ export class World {
   private readonly toonGradient: THREE.DataTexture;
   private readonly setWaterTime: (seconds: number) => void;
   private setVegetationTime: (seconds: number) => void = () => {};
+  private readonly island: IslandData;
 
   /** Zeit für Wasser, Schaum und Wind, in Sekunden. */
   update(seconds: number): void {
@@ -44,18 +41,19 @@ export class World {
       this.field,
       this.colliders,
       this.toonGradient,
-      WORLD_SEED,
+      this.island.seed,
     );
     for (const trunk of vegetation.trunks) this.colliders.add(trunk);
     this.group.add(vegetation.group);
     this.setVegetationTime = vegetation.setTime;
   }
 
-  constructor() {
+  constructor(island: IslandData) {
+    this.island = island;
     this.field = new HeightField(
-      generateIsland(WORLD_RES, WORLD_SIZE, WORLD_SEED),
-      WORLD_RES,
-      WORLD_SIZE,
+      generateIsland(island.res, island.size, island.seed),
+      island.res,
+      island.size,
     );
 
     this.toonGradient = createToonGradient();
