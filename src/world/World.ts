@@ -5,7 +5,7 @@ import { generateIsland } from './generateIsland';
 import { buildTerrainGeometry } from './Terrain';
 import { createToonGradient } from './toon';
 import type { IslandData } from './worldData';
-import { applyTerrainGrain } from './grain';
+import { applyTerrainSplat } from './splat';
 import { createVegetation } from './vegetation';
 import { createWater } from './water';
 
@@ -59,10 +59,9 @@ export class World {
 
     this.toonGradient = createToonGradient();
     const terrainMaterial = new THREE.MeshToonMaterial({
-      vertexColors: true,
       gradientMap: this.toonGradient,
     });
-    applyTerrainGrain(terrainMaterial);
+    applyTerrainSplat(terrainMaterial);
     const terrain = new THREE.Mesh(buildTerrainGeometry(this.field), terrainMaterial);
     terrain.receiveShadow = true;
     this.group.add(terrain);
