@@ -1,6 +1,5 @@
 import { Game } from './core/Game';
 import { DebugOverlay } from './debug/DebugOverlay';
-import { loadCharacterAssets } from './player/characterAssets';
 import { loadWorldData } from './world/worldData';
 
 const container = document.getElementById('app');
@@ -11,10 +10,7 @@ const menuText = document.getElementById('menu-text');
 
 async function boot(): Promise<void> {
   if (menuText) menuText.textContent = 'Lädt …';
-  const [character, worldData] = await Promise.all([
-    loadCharacterAssets(),
-    loadWorldData(import.meta.env.BASE_URL),
-  ]);
+  const worldData = await loadWorldData(import.meta.env.BASE_URL);
 
   const game = new Game(
     container!,
@@ -23,7 +19,6 @@ async function boot(): Promise<void> {
       prompt: document.getElementById('prompt'),
       message: document.getElementById('message'),
     },
-    character,
     worldData,
   );
   const overlayEl = document.getElementById('debug-overlay');

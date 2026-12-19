@@ -9,13 +9,15 @@ import {
 } from '../combat/swing';
 import { isBlockedFrom } from '../combat/defense';
 import type { Ground, Vec3 } from '../world/HeightField';
-import type { CharacterAssets } from './characterAssets';
+import { HeroRig } from './hero/HeroRig';
 import {
-  ANIM_STATES,
-  CLIP_FOR_STATE,
-  selectAnimState,
-  type AnimState,
-} from './PlayerAnimation';
+  heroPose,
+  ATTACK_SECONDS,
+  HURT_SECONDS,
+  ROLL_SECONDS,
+  STRIDE_METERS,
+} from './heroPose';
+import { selectAnimState, type AnimState } from './PlayerAnimation';
 import {
   createBody,
   stepBody,
@@ -24,8 +26,6 @@ import {
   type MovementParams,
 } from './PlayerMovement';
 
-/** Überblendzeit zwischen zwei Clips (s). */
-const FADE_SECONDS = 0.2;
 /** Herzen (Lebenspunkte) und Unverwundbarkeit nach einem Treffer (s). */
 export const PLAYER_MAX_HP = 6;
 const INVULNERABLE_TIME = 1;
@@ -36,9 +36,9 @@ const ROLL_SPEED = 6;
 const BLOCK_KNOCKBACK = 0.3;
 
 /**
- * Die Spielfigur: Zustand (Simulation) und animiertes Modell (Darstellung).
+ * Die Spielfigur: Zustand (Simulation) und Figur aus Teilen (Darstellung, `hero/HeroRig`).
  * Die Bewegung läuft in festen Schritten, die Darstellung wird zwischen Schritten interpoliert.
- * Das Modell kommt aus `characterAssets`; die Füße liegen im Ursprung.
+ * Die Füße liegen im Ursprung.
  */
 export class Player {
   readonly object = new THREE.Group();
@@ -46,9 +46,13 @@ export class Player {
 
   private prev: Vec3;
   private rendered: Vec3;
-  private readonly mixer: THREE.AnimationMixer;
-  private readonly actions: Record<AnimState, THREE.AnimationAction>;
-  private current: AnimState | null = null;
+  private readonly rig = new HeroRig();
+  private state: AnimState = 'idle';
+  private stateTime = 0;
+  /** Schrittzyklus in Umdrehungen und Laufzeit für das Atmen. */
+  private phase = 0;
+  private clock = 0;
+  private hurtTime = 0;
   private opacity = 1;
   /** Schwertschlag des Spielers. */
   readonly swing: Swing = createSwing();
@@ -57,53 +61,29 @@ export class Player {
   private invulnerable = 0;
   private readonly spawnX: number;
   private readonly spawnZ: number;
-  private readonly attackDuration: number;
-  private readonly rollDuration: number;
   private rollTime = 0;
   private rollDx = 0;
   private rollDz = 0;
   /** Schild gehoben (Rechtsklick). */
   blocking = false;
-  private readonly shield: THREE.Mesh;
   private readonly baseMaterial = new Map<
     THREE.Material,
     { transparent: boolean; opacity: number; depthWrite: boolean }
   >();
 
-  constructor(
-    ground: Ground,
-    spawnX: number,
-    spawnZ: number,
-    character: CharacterAssets,
-  ) {
+  constructor(ground: Ground, spawnX: number, spawnZ: number) {
     this.spawnX = spawnX;
     this.spawnZ = spawnZ;
     this.body = createBody(spawnX, spawnZ, ground);
     this.prev = { x: this.body.x, y: this.body.y, z: this.body.z };
     this.rendered = { ...this.prev };
-
-    this.object.add(character.model);
-    character.model.traverse((obj) => {
+    this.object.add(this.rig.root);
+    this.rig.root.traverse((obj) => {
       if ((obj as THREE.Mesh).isMesh) {
         obj.castShadow = true;
         obj.receiveShadow = true;
       }
     });
-    this.mixer = new THREE.AnimationMixer(character.model);
-    this.actions = this.createActions(character.clips);
-    this.attackDuration = this.actions.attack.getClip().duration;
-    this.rollDuration = this.actions.roll.getClip().duration;
-
-    // Schild (Greybox): eine Scheibe vor der linken Schulter, nur sichtbar beim Blocken.
-    this.shield = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.35, 0.35, 0.07, 14),
-      new THREE.MeshLambertMaterial({ color: 0x5a6b8c }),
-    );
-    this.shield.rotation.x = Math.PI / 2;
-    this.shield.position.set(0.4, 1.0, -0.35);
-    this.shield.castShadow = true;
-    this.shield.visible = false;
-    this.object.add(this.shield);
   }
 
   get rolling(): boolean {
@@ -118,7 +98,6 @@ export class Player {
   /** Hebt oder senkt den Schild. */
   setBlocking(on: boolean): void {
     this.blocking = on;
-    this.shield.visible = on;
   }
 
   /** Blickrichtung setzen (z. B. auf ein anvisiertes Ziel). */
@@ -140,7 +119,7 @@ export class Player {
       this.rollDx = -Math.sin(this.body.yaw);
       this.rollDz = -Math.cos(this.body.yaw);
     }
-    this.rollTime = this.rollDuration;
+    this.rollTime = ROLL_SECONDS;
     this.setBlocking(false);
     return true;
   }
@@ -163,7 +142,7 @@ export class Player {
   /** Startet einen Schlag, falls keiner läuft. Gibt zurück, ob er begonnen hat. */
   tryAttack(): boolean {
     if (this.rollTime > 0) return false;
-    return startSwing(this.swing, this.attackDuration);
+    return startSwing(this.swing, ATTACK_SECONDS);
   }
 
   /** Schreitet den Schlag voran. Gibt zurück, ob das Trefferfenster gerade offen ist. */
@@ -199,6 +178,7 @@ export class Player {
     }
     this.hp = Math.max(0, this.hp - amount);
     this.invulnerable = INVULNERABLE_TIME;
+    this.hurtTime = HURT_SECONDS;
     if (this.hp === 0) {
       this.respawn();
       return 'died';
@@ -216,22 +196,6 @@ export class Player {
     this.body.vx = 0;
     this.body.vz = 0;
     this.swing.running = false;
-  }
-
-  private createActions(
-    clips: THREE.AnimationClip[],
-  ): Record<AnimState, THREE.AnimationAction> {
-    const actions = {} as Record<AnimState, THREE.AnimationAction>;
-    for (const state of ANIM_STATES) {
-      const choice = CLIP_FOR_STATE[state];
-      const clip = THREE.AnimationClip.findByName(clips, choice.clip);
-      if (!clip) throw new Error(`Animationsclip fehlt: ${choice.clip}`);
-      const action = this.mixer.clipAction(clip);
-      action.setLoop(choice.once ? THREE.LoopOnce : THREE.LoopRepeat, Infinity);
-      action.clampWhenFinished = choice.once;
-      actions[state] = action;
-    }
-    return actions;
   }
 
   /** Merkt die Position vor dem Schritt, für die Interpolation. */
@@ -266,8 +230,29 @@ export class Player {
 
     const state: AnimState =
       this.rollTime > 0 ? 'roll' : this.swing.running ? 'attack' : selectAnimState(b);
-    this.playState(state);
-    this.mixer.update(frameDt);
+    if (state !== this.state) {
+      this.state = state;
+      this.stateTime = 0;
+    }
+    this.stateTime += frameDt;
+    this.clock += frameDt;
+    this.hurtTime = Math.max(0, this.hurtTime - frameDt);
+    // Schritte zählen nur am Boden und nach zurückgelegter Strecke.
+    if (b.grounded) {
+      this.phase += (Math.hypot(b.vx, b.vz) * frameDt) / STRIDE_METERS;
+    }
+    this.rig.applyPose(
+      heroPose({
+        state,
+        stateTime: this.stateTime,
+        attackProgress:
+          this.swing.duration > 0 ? this.swing.elapsed / this.swing.duration : 0,
+        phase: this.phase,
+        blocking: this.blocking,
+        hurt: this.hurtTime / HURT_SECONDS,
+        time: this.clock,
+      }),
+    );
 
     return this.rendered;
   }
@@ -301,17 +286,5 @@ export class Player {
         m.depthWrite = full ? base.depthWrite : false;
       }
     });
-  }
-
-  /** Wechselt zum Clip des Zustands. Gleicher Clip: nur das Tempo ändert sich. */
-  private playState(state: AnimState): void {
-    if (state === this.current) return;
-    const next = this.actions[state];
-    const prev = this.current ? this.actions[this.current] : null;
-    this.current = state;
-    next.timeScale = CLIP_FOR_STATE[state].timeScale;
-    if (next === prev) return;
-    prev?.fadeOut(FADE_SECONDS);
-    next.reset().fadeIn(FADE_SECONDS).play();
   }
 }

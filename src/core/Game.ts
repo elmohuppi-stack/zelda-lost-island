@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { ThirdPersonCamera } from '../camera/ThirdPersonCamera';
 import { InputManager } from '../input/InputManager';
 import { InteractionSystem, type Interactable } from '../interaction/InteractionSystem';
-import type { CharacterAssets } from '../player/characterAssets';
 import { Enemy } from '../enemy/Enemy';
 import { ENEMY_TUNING } from '../enemy/brain';
 import {
@@ -114,7 +113,6 @@ export class Game {
       prompt: HTMLElement | null;
       message: HTMLElement | null;
     },
-    character: CharacterAssets,
     worldData: WorldData,
   ) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -184,7 +182,7 @@ export class Game {
       this.scene.add(enemy.object);
     }
 
-    this.player = new Player(this.world.surface, 0, 40, character);
+    this.player = new Player(this.world.surface, 0, 40);
     this.scene.add(this.player.object);
 
     this.thirdPerson = new ThirdPersonCamera(this.camera);
